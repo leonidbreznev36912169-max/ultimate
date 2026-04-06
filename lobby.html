@@ -1,0 +1,1472 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="screen-orientation" content="landscape">
+  <title>ARENA LOBBY</title>
+  <script src="https://cdn.socket.io/4.6.1/socket.io.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=Barlow+Condensed:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --gold: #f0a500;
+      --gold-dim: #8a6800;
+      --bg:  #09090b;
+      --bg2: #0f1014;
+      --bg3: #14161d;
+      --bg4: #1c1f28;
+      --border: rgba(240,165,0,0.18);
+      --border-hi: rgba(240,165,0,0.6);
+      --text: #bfc2cc;
+      --dim: #4a5060;
+      --red: #e05050;
+      --green: #50c060;
+    }
+    * { margin:0; padding:0; box-sizing:border-box; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Rajdhani', sans-serif;
+      height: 100vh;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ── NAVBAR ── */
+    .navbar {
+      flex-shrink: 0;
+      height: 54px;
+      background: rgba(9,9,11,0.98);
+      border-bottom: 1px solid var(--border-hi);
+      display: flex;
+      align-items: center;
+      padding: 0 32px;
+    }
+
+    .nav-logo {
+      font-family: 'Barlow Condensed', sans-serif;
+      font-size: 20px;
+      font-weight: 800;
+      letter-spacing: 5px;
+      margin-right: 48px;
+      white-space: nowrap;
+    }
+    .nav-logo .ic { color: var(--gold); text-shadow: 0 0 16px rgba(240,165,0,0.55); }
+    .nav-logo .tx { color: #fff; }
+
+    .nav-tabs { display: flex; height: 100%; gap: 2px; }
+    .nav-tab {
+      height: 100%;
+      padding: 0 26px;
+      background: transparent;
+      border: none;
+      border-bottom: 2px solid transparent;
+      color: var(--dim);
+      font-family: 'Barlow Condensed', sans-serif;
+      font-size: 13px; font-weight: 600;
+      letter-spacing: 2.5px;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: color .2s, border-color .2s;
+    }
+    .nav-tab:hover { color: var(--text); }
+    .nav-tab.active { color: var(--gold); border-bottom-color: var(--gold); }
+
+    .nav-right { margin-left: auto; display: flex; align-items: center; gap: 20px; }
+    .nav-user  { display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 600; }
+    .nav-avatar {
+      width: 28px; height: 28px;
+      background: linear-gradient(135deg, var(--gold), var(--gold-dim));
+      border-radius: 2px;
+      display: flex; align-items: center; justify-content: center;
+      font-family: 'Barlow Condensed', sans-serif;
+      font-size: 13px; font-weight: 800; color: #000;
+    }
+    .nav-pts {
+      font-family: 'Barlow Condensed', sans-serif;
+      font-size: 13px; font-weight: 700; letter-spacing: 1px;
+      color: var(--gold);
+      background: rgba(240,165,0,0.08);
+      border: 1px solid var(--border);
+      padding: 4px 14px;
+    }
+    .btn-logout {
+      font-family: 'Barlow Condensed', sans-serif;
+      font-size: 12px; font-weight: 700; letter-spacing: 2px;
+      text-transform: uppercase; padding: 5px 16px;
+      background: transparent;
+      border: 1px solid rgba(224,80,80,0.4);
+      color: var(--red); cursor: pointer; transition: all .2s;
+    }
+    .btn-logout:hover { background: rgba(224,80,80,0.1); border-color: var(--red); }
+
+    /* ── PAGE GRID ── */
+    .page {
+      flex: 1; min-height: 0;
+      display: grid;
+      grid-template-columns: 340px 1fr;
+    }
+
+    /* ── LEFT COLUMN ── */
+    .left-col {
+      border-right: 1px solid var(--border);
+      background: var(--bg2);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* 3D area — 55% of left col */
+    .char-wrap {
+      position: relative;
+      flex: 0 0 55%;
+      min-height: 0;
+      overflow: hidden;
+      background: linear-gradient(180deg,#0b0d12 0%,#080a0e 100%);
+      border-bottom: 1px solid var(--border);
+    }
+    .char-grid {
+      position: absolute; inset: 0;
+      background-image:
+        linear-gradient(rgba(240,165,0,.033) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(240,165,0,.033) 1px, transparent 1px);
+      background-size: 36px 36px;
+      pointer-events: none;
+    }
+    .char-glow {
+      position: absolute;
+      bottom: -30px; left: 50%; transform: translateX(-50%);
+      width: 260px; height: 260px;
+      background: radial-gradient(ellipse,rgba(240,165,0,.14) 0%,transparent 68%);
+      pointer-events: none;
+    }
+    .char-tag {
+      position: absolute; top: 16px; left: 0; right: 0;
+      text-align: center; z-index: 2;
+      font-family: 'Barlow Condensed', sans-serif;
+      font-size: 10px; font-weight: 600;
+      letter-spacing: 5px; color: var(--gold-dim); text-transform: uppercase;
+    }
+    #three-canvas {
+      width: 100%; height: 100%;
+      display: block; position: relative; z-index: 1;
+      cursor: grab;
+    }
+    #three-canvas:active { cursor: grabbing; }
+    .char-hint {
+      position: absolute; bottom: 12px; left: 0; right: 0;
+      text-align: center; z-index: 2;
+      font-family: 'Barlow Condensed', sans-serif;
+      font-size: 9px; letter-spacing: 2px;
+      color: var(--dim); text-transform: uppercase;
+    }
+
+    /* Cards below character */
+    .left-cards {
+      flex: 1; min-height: 0;
+      overflow-y: auto;
+      padding: 24px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    /* ── CARD ── */
+    .card {
+      background: var(--bg3);
+      border: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .card-head {
+      padding: 13px 18px 11px;
+      border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; gap: 10px;
+    }
+    .card-bar { width: 3px; height: 13px; background: var(--gold); flex-shrink: 0; }
+    .card-title {
+      font-family: 'Barlow Condensed', sans-serif;
+      font-size: 10px; font-weight: 700;
+      letter-spacing: 3px; color: var(--gold); text-transform: uppercase;
+    }
+    .card-body { padding: 20px; }
+
+    /* ── STATS ── */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .stat-item {
+      background: var(--bg4);
+      border: 1px solid var(--border);
+      padding: 16px 12px; text-align: center;
+    }
+    .stat-lbl {
+      font-family: 'Barlow Condensed', sans-serif;
+      font-size: 9px; letter-spacing: 2px;
+      color: var(--dim); text-transform: uppercase; margin-bottom: 8px;
+    }
+    .stat-val {
+      font-family: 'Barlow Condensed', sans-serif;
+      font-size: 26px; font-weight: 700; color: var(--gold); line-height: 1;
+    }
+
+    /* ── ONLINE LIST ── */
+    .online-list { display: flex; flex-direction: column; }
+    .online-item {
+      display: flex; align-items: center; gap: 10px;
+      padding: 9px 0;
+      border-bottom: 1px solid rgba(240,165,0,.06);
+      font-size: 13px; font-weight: 500;
+    }
+    .online-item:last-child { border-bottom: none; }
+    .online-dot {
+      width: 6px; height: 6px; background: var(--green);
+      border-radius: 50%; flex-shrink: 0;
+      box-shadow: 0 0 5px var(--green);
+    }
+    .online-name { flex: 1; }
+    .online-id { font-size: 11px; color: var(--dim); font-family:'Barlow Condensed',sans-serif; }
+
+    /* ── RIGHT COLUMN ── */
+    .right-col {
+      display: flex; flex-direction: column;
+      min-height: 0; overflow: hidden;
+    }
+
+    /* Scrollable main area */
+    .right-content {
+      flex: 1; min-height: 0;
+      overflow-y: auto;
+      padding: 36px 40px;
+      display: flex; flex-direction: column;
+      gap: 32px;
+    }
+
+    /* ── LOBBY PAGE ── */
+    .lobby-page {
+      display: flex;
+      flex-direction: column;
+      gap: 32px;
+    }
+    .lobby-page.hidden {
+      display: none;
+    }
+
+    /* ── CONVERT PAGE ── */
+    .convert-page {
+      display: none;
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 36px 40px;
+      flex-direction: column;
+      gap: 32px;
+    }
+    .convert-page.active {
+      display: flex;
+    }
+
+    /* ── BACKSOUND PAGE ── */
+    .backsound-page {
+      display: none;
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 36px 40px;
+      flex-direction: column;
+      gap: 32px;
+    }
+    .backsound-page.active {
+      display: flex;
+    }
+
+    /* ── FIND GAME CARD ── */
+    .find-game-body { padding: 32px; }
+    .dur-label {
+      font-family: 'Barlow Condensed', sans-serif;
+      font-size: 10px; letter-spacing: 2px;
+      color: var(--dim); text-transform: uppercase; margin-bottom: 14px;
+    }
+    .dur-grid {
+      display: grid; grid-template-columns: repeat(3,1fr);
+      gap: 12px; margin-bottom: 28px;
+    }
+    .dur-btn {
+      padding: 16px 8px;
+      background: var(--bg4); border: 1px solid var(--border);
+      color: var(--dim);
+      font-family: 'Barlow Condensed', sans-serif;
+      font-size: 15px; font-weight: 600; letter-spacing: 2px;
+      cursor: pointer; transition: all .2s; text-transform: uppercase;
+    }
+    .dur-btn.active { background: rgba(240,165,0,.12); border-color: var(--gold); color: var(--gold); }
+    .dur-btn:hover  { border-color: rgba(240,165,0,.45); color: var(--text); }
+
+    .btn-find {
+      width: 100%; padding: 18px;
+      background: linear-gradient(135deg,#b87800,#f0a500);
+      border: none; color: #000;
+      font-family: 'Barlow Condensed', sans-serif;
+      font-size: 16px; font-weight: 800; letter-spacing: 5px;
+      text-transform: uppercase; cursor: pointer; transition: all .2s;
+      clip-path: polygon(8px 0%,100% 0%,calc(100% - 8px) 100%,0% 100%);
+    }
+    .btn-find:hover { background: linear-gradient(135deg,#d08800,#ffc030); box-shadow: 0 0 28px rgba(240,165,0,.35); }
+    .btn-find:disabled { opacity:.5; cursor:not-allowed; }
+
+    .btn-cancel {
+      display: none; width: 100%; margin-top: 12px; padding: 13px;
+      background: transparent; border: 1px solid rgba(224,80,80,.4);
+      color: var(--red);
+      font-family: 'Barlow Condensed', sans-serif;
+      font-size: 13px; font-weight: 700; letter-spacing: 3px;
+      text-transform: uppercase; cursor: pointer; transition: all .2s;
+    }
+    .btn-cancel:hover { background: rgba(224,80,80,.08); border-color: var(--red); }
+
+    .match-box {
+      display: none; margin-top: 18px; padding: 20px;
+      background: rgba(240,165,0,.06);
+      border: 1px solid rgba(240,165,0,.35);
+      text-align: center;
+    }
+    .match-txt {
+      font-family: 'Barlow Condensed', sans-serif;
+      font-size: 11px; letter-spacing: 3px; color: var(--gold);
+      animation: blink 1.2s ease-in-out infinite;
+    }
+    .match-cnt {
+      font-family: 'Barlow Condensed', sans-serif;
+      font-size: 24px; font-weight: 700; color: #fff; margin-top: 8px;
+    }
+    @keyframes blink { 0%,100%{opacity:1} 50%{opacity:.3} }
+
+    /* ── HISTORY ── */
+    .history-list { display: flex; flex-direction: column; gap: 10px; }
+    .history-item {
+      display: flex; align-items: center; gap: 20px;
+      padding: 14px 20px;
+      background: var(--bg3); border: 1px solid var(--border);
+      border-left: 3px solid var(--dim);
+    }
+    .history-item.win  { border-left-color: var(--green); }
+    .history-item.loss { border-left-color: var(--red); }
+    .hi-res {
+      font-family: 'Barlow Condensed', sans-serif;
+      font-size: 13px; font-weight: 700; letter-spacing: 1px; min-width: 40px;
+    }
+    .win  .hi-res { color: var(--green); }
+    .loss .hi-res { color: var(--red); }
+    .hi-id   { font-family:'Barlow Condensed',sans-serif; font-size:12px; color:var(--dim); flex:1; letter-spacing:.5px; }
+    .hi-date { font-family:'Barlow Condensed',sans-serif; font-size:11px; color:var(--dim); }
+
+    /* ── INPUT & BUTTONS ── */
+    .input-field {
+      width: 100%; padding: 12px 16px;
+      background: var(--bg4); border: 1px solid var(--border);
+      color: var(--text);
+      font-family: 'Rajdhani', sans-serif; font-size: 14px;
+      outline: none; transition: border-color .2s; margin-bottom: 14px;
+    }
+    .input-field:focus { border-color: rgba(240,165,0,.5); }
+    
+    .btn-convert {
+      width: 100%; padding: 14px;
+      background: rgba(240,165,0,.1); border: 1px solid var(--border-hi);
+      color: var(--gold);
+      font-family: 'Barlow Condensed', sans-serif;
+      font-size: 14px; font-weight: 700; letter-spacing: 4px; text-transform: uppercase;
+      cursor: pointer; transition: all .2s;
+    }
+    .btn-convert:hover { background: rgba(240,165,0,.2); }
+    
+    .convert-status { font-size: 13px; color: var(--green); margin-top: 10px; }
+    .conv-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .conv-table th {
+      padding: 10px 8px; border-bottom: 1px solid var(--border);
+      font-family: 'Barlow Condensed', sans-serif;
+      font-size: 10px; letter-spacing: 2px; text-transform: uppercase;
+      color: var(--gold); text-align: left;
+    }
+    .conv-table td { padding: 11px 8px; border-bottom: 1px solid rgba(240,165,0,.05); color: var(--text); }
+
+    /* ── BACKSOUND UPLOAD ── */
+    .file-input-wrapper {
+      margin-bottom: 14px;
+    }
+    .file-input-label {
+      font-family: 'Barlow Condensed', sans-serif;
+      font-size: 10px; letter-spacing: 2px;
+      color: var(--dim); text-transform: uppercase;
+      display: block; margin-bottom: 8px;
+    }
+    .file-input-wrapper input[type="file"] {
+      width: 100%;
+      padding: 10px;
+      background: var(--bg4);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-family: 'Rajdhani', sans-serif;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .btn-backsound {
+      width: 100%; padding: 12px;
+      background: rgba(240,165,0,.1); border: 1px solid var(--border-hi);
+      color: var(--gold);
+      font-family: 'Barlow Condensed', sans-serif;
+      font-size: 13px; font-weight: 700; letter-spacing: 3px; text-transform: uppercase;
+      cursor: pointer; transition: all .2s; margin-bottom: 10px;
+    }
+    .btn-backsound:hover { background: rgba(240,165,0,.2); }
+    .backsound-status { font-size: 13px; color: var(--green); margin-top: 10px; }
+
+    /* ── CHAT BAR (bottom of right col) ── */
+    .chat-bar {
+      flex-shrink: 0;
+      border-top: 1px solid var(--border);
+      background: var(--bg2);
+    }
+    .chat-head {
+      padding: 12px 24px;
+      border-bottom: 1px solid transparent;
+      display: flex; align-items: center; gap: 10px;
+      cursor: pointer; user-select: none; transition: background .2s;
+    }
+    .chat-head:hover { background: rgba(240,165,0,.03); }
+    .chat-head-title {
+      font-family: 'Barlow Condensed', sans-serif;
+      font-size: 10px; font-weight: 700;
+      letter-spacing: 3px; color: var(--gold); text-transform: uppercase; flex: 1;
+    }
+    .chat-arrow { font-size: 9px; color: var(--dim); transition: transform .25s; }
+    .chat-arrow.up { transform: rotate(180deg); }
+
+    .chat-collapse { overflow: hidden; max-height: 0; transition: max-height .3s ease; }
+    .chat-collapse.open {
+      max-height: 260px;
+      border-top: 1px solid var(--border);
+    }
+    .chat-msgs {
+      height: 172px; overflow-y: auto;
+      padding: 14px 24px 10px;
+      display: flex; flex-direction: column; gap: 3px;
+    }
+    .chat-msg { font-size: 13px; line-height: 1.45; }
+    .chat-from { color: var(--gold); font-weight: 700; margin-right: 4px; }
+    .chat-time { color: var(--dim); font-size: 10px; margin-right: 6px; }
+    .chat-input-row { display: flex; padding: 0 24px 14px; gap: 0; }
+    .chat-input {
+      flex: 1; padding: 9px 14px;
+      background: var(--bg4); border: 1px solid var(--border); border-right: none;
+      color: var(--text);
+      font-family: 'Rajdhani', sans-serif; font-size: 13px;
+      outline: none; transition: border-color .2s;
+    }
+    .chat-input:focus { border-color: rgba(240,165,0,.45); }
+    .btn-send {
+      padding: 9px 20px;
+      background: rgba(240,165,0,.1); border: 1px solid var(--border-hi);
+      color: var(--gold);
+      font-family: 'Barlow Condensed', sans-serif;
+      font-size: 12px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase;
+      cursor: pointer; transition: all .2s;
+    }
+    .btn-send:hover { background: rgba(240,165,0,.2); }
+
+    /* ── EMPTY / UTIL ── */
+    .empty { padding: 28px 0; text-align: center; color: var(--dim); font-size: 13px; letter-spacing: 1px; }
+
+    ::-webkit-scrollbar { width: 3px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--gold-dim); border-radius: 2px; }
+
+    /* ── LOADING SCREEN ── */
+    .loading-screen {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: var(--bg);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      z-index: 9999;
+    }
+
+    .loading-content {
+      text-align: center;
+    }
+
+    .loading-image {
+      width: 200px;
+      height: auto;
+      margin-bottom: 20px;
+    }
+
+    /* ── CHAT FLOATING BUTTON (Mobile) ── */
+    .chat-btn-float {
+      display: none;
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      width: 56px;
+      height: 56px;
+      background: var(--gold);
+      border: none;
+      border-radius: 50%;
+      color: #000;
+      font-size: 24px;
+      cursor: pointer;
+      z-index: 60;
+      box-shadow: 0 4px 12px rgba(240,165,0,0.4);
+      transition: all .2s;
+    }
+    .chat-btn-float:hover { transform: scale(1.1); box-shadow: 0 6px 16px rgba(240,165,0,0.6); }
+    .chat-btn-float:active { transform: scale(0.95); }
+
+    /* ── CHAT BACKDROP (Mobile) ── */
+    .chat-backdrop {
+      display: none;
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(0,0,0,0.5);
+      z-index: 65;
+    }
+    .chat-backdrop.show {
+      display: block;
+    }
+
+    /* ── MOBILE LANDSCAPE ── */
+    @media (max-width: 1024px) and (orientation: landscape) {
+      body {
+        height: 100vh;
+        overflow: hidden;
+      }
+      
+      body.chat-open {
+        overflow: hidden;
+      }
+      
+      .navbar {
+        height: 40px;
+        padding: 0 16px;
+      }
+      
+      .nav-logo {
+        font-size: 14px;
+        margin-right: 24px;
+        letter-spacing: 3px;
+      }
+      
+      .nav-tab {
+        padding: 0 12px;
+        font-size: 10px;
+        letter-spacing: 1.5px;
+      }
+      
+      .page {
+        grid-template-columns: 280px 1fr;
+      }
+      
+      .char-wrap {
+        flex: 0 0 50%;
+      }
+      
+      .right-content {
+        padding: 20px 24px;
+        gap: 16px;
+      }
+      
+      .card-body {
+        padding: 14px;
+      }
+      
+      .stats-grid {
+        gap: 6px;
+      }
+      
+      .stat-item {
+        padding: 10px 8px;
+      }
+      
+      .stat-val {
+        font-size: 18px;
+      }
+      
+      .dur-grid {
+        margin-bottom: 16px;
+      }
+      
+      .find-game-body {
+        padding: 16px;
+      }
+      
+      .btn-find {
+        padding: 12px;
+        font-size: 13px;
+      }
+      
+      /* Chat jadi slide panel di mobile */
+      .chat-bar {
+        display: flex;
+        position: fixed;
+        bottom: 0;
+        right: 0;
+        width: 100%;
+        max-width: 380px;
+        height: 100vh;
+        background: var(--bg2);
+        border-left: 1px solid var(--border);
+        border-top: none;
+        transform: translateX(100%);
+        transition: transform .3s ease;
+        z-index: 70;
+        flex-direction: column;
+      }
+      
+      .chat-bar.slide-in {
+        transform: translateX(0);
+      }
+      
+      .chat-head {
+        border-bottom: 1px solid var(--border);
+      }
+      
+      .chat-collapse {
+        max-height: none;
+        overflow: hidden;
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        border-top: none;
+      }
+      
+      .chat-collapse.open {
+        max-height: none;
+        border-top: none;
+      }
+      
+      .chat-msgs {
+        height: auto;
+        flex: 1;
+        overflow-y: auto;
+        padding: 14px 24px 10px;
+      }
+      
+      .chat-input-row {
+        display: flex;
+        padding: 0 24px 14px;
+        gap: 0;
+        flex-shrink: 0;
+      }
+      
+      .chat-input {
+        flex: 1;
+      }
+      
+      .chat-btn-float {
+        display: block;
+      }
+    }
+
+    /* Full screen untuk game area */
+    @media (max-width: 768px) and (orientation: landscape) {
+      .page {
+        grid-template-columns: 1fr;
+      }
+      
+      .left-col {
+        display: none;
+      }
+    }
+
+    /* Portrait mode warning */
+    @media (orientation: portrait) {
+      body::before {
+        content: '';
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background: rgba(0,0,0,0.9);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 10000;
+        font-size: 24px;
+        color: var(--gold);
+        text-align: center;
+        font-family: 'Barlow Condensed', sans-serif;
+      }
+    }
+  </style>
+</head>
+<body>
+
+<!-- LOADING SCREEN -->
+<div class="loading-screen" id="loadingScreen" style="background-color: #1c1c25;">
+  <div class="loading-content">
+    <img src="fps.webp" alt="FPS Logo" class="loading-image">
+  </div>
+</div>
+
+<!-- NAVBAR -->
+<nav class="navbar">
+  <div class="nav-logo"><span class="ic">⚔ </span><span class="tx">ARENA</span></div>
+  <div class="nav-tabs">
+    <button class="nav-tab active" id="tabLobby"   onclick="switchTab('lobby')">Lobby</button>
+    <button class="nav-tab"        id="tabConvert" onclick="switchTab('convert')">Convert Points</button>
+    <button class="nav-tab"        id="tabBacksound" onclick="switchTab('backsound')">Edit Backsound</button>
+  </div>
+  <div class="nav-right">
+    <div class="nav-user">
+      <div class="nav-avatar" id="navAvatarLetter">?</div>
+      <span id="navUsername">Loading...</span>
+    </div>
+    <div class="nav-pts">PTS &nbsp;<span id="navPoints">0</span></div>
+    <button class="btn-logout" id="logoutBtn">Logout</button>
+  </div>
+</nav>
+
+<!-- PAGE -->
+<div class="page">
+
+  <!-- ── LEFT ── -->
+  <div class="left-col">
+
+    <!-- 3D Character -->
+    <div class="char-wrap">
+      <div class="char-grid"></div>
+      <div class="char-glow"></div>
+      <div class="char-tag">◈ &nbsp; A G E N T</div>
+      <canvas id="three-canvas"></canvas>
+      <div class="char-hint">⟳ &nbsp; drag to rotate</div>
+    </div>
+
+    <!-- Cards below character -->
+    <div class="left-cards">
+
+      <!-- Stats -->
+      <div class="card">
+        <div class="card-head">
+          <div class="card-bar"></div>
+          <div class="card-title">Player Stats</div>
+        </div>
+        <div class="card-body">
+          <div class="stats-grid">
+            <div class="stat-item">
+              <div class="stat-lbl">Total Games</div>
+              <div class="stat-val" id="totalGames">0</div>
+            </div>
+            <div class="stat-item">
+              <div class="stat-lbl">Wins</div>
+              <div class="stat-val" id="totalWins">0</div>
+            </div>
+            <div class="stat-item">
+              <div class="stat-lbl">Win Rate</div>
+              <div class="stat-val" id="winRate">0%</div>
+            </div>
+            <div class="stat-item">
+              <div class="stat-lbl">Points</div>
+              <div class="stat-val" id="playerPoints">0</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Online Players -->
+      <div class="card">
+        <div class="card-head">
+          <div class="card-bar"></div>
+          <div class="card-title">Online Players</div>
+        </div>
+        <div class="card-body" style="padding:10px 20px 18px;">
+          <div class="online-list" id="onlineUsersList">
+            <div class="empty">No players online.</div>
+          </div>
+        </div>
+      </div>
+
+    </div><!-- /left-cards -->
+  </div><!-- /left-col -->
+
+  <!-- ── RIGHT ── -->
+  <div class="right-col">
+
+    <!-- LOBBY PAGE -->
+    <div class="right-content lobby-page" id="lobbyPage">
+
+      <!-- Find Game -->
+      <div class="card">
+        <div class="card-head">
+          <div class="card-bar"></div>
+          <div class="card-title">Find Game</div>
+        </div>
+        <div class="find-game-body">
+          <div class="dur-label">Select Duration</div>
+          <div class="dur-grid">
+            <button class="dur-btn active" data-duration="5">5 min</button>
+            <button class="dur-btn" data-duration="10">10 min</button>
+            <button class="dur-btn" data-duration="20">20 min</button>
+          </div>
+          <button class="btn-find" id="startGameBtn">▶ &nbsp; Find Opponent</button>
+          <button class="btn-cancel" id="cancelSeekBtn">✕ &nbsp; Cancel Search</button>
+          <div class="match-box" id="matchStatus">
+            <div class="match-txt" id="statusText">Searching...</div>
+            <div class="match-cnt" id="countdown"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Recent Matches -->
+      <div class="card">
+        <div class="card-head">
+          <div class="card-bar"></div>
+          <div class="card-title">Recent Matches</div>
+        </div>
+        <div class="card-body" style="padding:20px;">
+          <div class="history-list" id="gameHistory">
+            <div class="empty">No matches yet.</div>
+          </div>
+        </div>
+      </div>
+
+    </div><!-- /lobbyPage -->
+
+    <!-- CONVERT PAGE -->
+    <div class="convert-page" id="convertPage">
+
+      <div class="card">
+        <div class="card-head">
+          <div class="card-bar"></div>
+          <div class="card-title">Convert Points</div>
+        </div>
+        <div class="card-body" style="padding:32px;">
+          <div style="font-family:'Barlow Condensed';font-size:10px;letter-spacing:2px;color:var(--dim);text-transform:uppercase;margin-bottom:14px;">Points to Convert</div>
+          <input type="number" class="input-field" id="convertAmount" placeholder="Enter amount..." />
+          <button class="btn-convert" id="submitConvertBtn">Request Conversion</button>
+          <div class="convert-status" id="convertStatus"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div class="card-bar"></div>
+          <div class="card-title">Conversion History</div>
+        </div>
+        <div class="card-body" style="padding:10px 20px 24px;">
+          <table class="conv-table">
+            <thead><tr><th>ID</th><th>Amount</th><th>Status</th><th>Date</th></tr></thead>
+            <tbody id="convertTableBody">
+              <tr><td colspan="4" style="color:var(--dim);padding:16px 0;">No requests yet.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+    </div><!-- /convertPage -->
+
+    <!-- BACKSOUND PAGE -->
+    <div class="backsound-page" id="backsoundPage">
+
+      <div class="card">
+        <div class="card-head">
+          <div class="card-bar"></div>
+          <div class="card-title">Edit Backsound</div>
+        </div>
+        <div class="card-body" style="padding:32px;">
+          <div class="file-input-wrapper">
+            <label class="file-input-label">Upload Background Sound (MP3)</label>
+            <input type="file" id="backsoundFile" accept="audio/mp3" />
+          </div>
+          <button class="btn-convert" id="uploadBacksoundBtn">Upload Backsound</button>
+          <div class="backsound-status" id="backsoundStatus"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div class="card-bar"></div>
+          <div class="card-title">Backsound Player</div>
+        </div>
+        <div class="card-body" style="padding:32px;">
+          <button class="btn-backsound" id="playBacksoundBtn">▶ &nbsp; Play Backsound</button>
+          <button class="btn-backsound" id="stopBacksoundBtn">⏹ &nbsp; Stop Backsound</button>
+        </div>
+      </div>
+
+    </div><!-- /backsoundPage -->
+
+    <!-- CHAT BACKDROP (Mobile) -->
+    <div class="chat-backdrop" id="chatBackdrop" onclick="closeChatSlide()"></div>
+
+    <!-- CHAT FLOATING BUTTON (Mobile) -->
+    <button class="chat-btn-float" id="chatBtnFloat" onclick="toggleChatSlide()">💬</button>
+
+    <!-- CHAT BAR — always at bottom -->
+    <div class="chat-bar" id="chatBar">
+      <div class="chat-head" onclick="toggleChat()">
+        <div class="card-bar"></div>
+        <div class="chat-head-title">Public Chat</div>
+        <div class="chat-arrow" id="chatArrow">▲</div>
+      </div>
+      <div class="chat-collapse" id="chatCollapse">
+        <div class="chat-msgs" id="chatBox"></div>
+        <div class="chat-input-row">
+          <input class="chat-input" id="chatInput" type="text" placeholder="Say something..." />
+          <button class="btn-send" id="sendChatBtn">Send</button>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /right-col -->
+</div><!-- /page -->
+
+<audio id="backsoundAudio" loop></audio>
+
+<script>
+// ════ MOBILE DETECTION & ORIENTATION ════
+function isMobileOrAndroid() {
+  return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+}
+
+function forceLandscape() {
+  if (isMobileOrAndroid()) {
+    // Request fullscreen jika available
+    const docEl = document.documentElement;
+    
+    if (docEl.requestFullscreen) {
+      docEl.requestFullscreen().catch(err => console.log('Fullscreen request failed:', err));
+    } else if (docEl.webkitRequestFullscreen) {
+      docEl.webkitRequestFullscreen();
+    } else if (docEl.mozRequestFullScreen) {
+      docEl.mozRequestFullScreen();
+    } else if (docEl.msRequestFullscreen) {
+      docEl.msRequestFullscreen();
+    }
+
+    // Screen orientation lock ke landscape
+    if (screen.orientation && screen.orientation.lock) {
+      screen.orientation.lock('landscape').catch(err => {
+        console.log('Orientation lock not supported:', err);
+      });
+    }
+  }
+}
+
+// Trigger saat user interact dengan page
+document.addEventListener('click', forceLandscape, { once: true });
+document.addEventListener('touchstart', forceLandscape, { once: true });
+
+// Juga trigger saat page load
+window.addEventListener('load', () => {
+  if (isMobileOrAndroid()) {
+    setTimeout(() => {
+      forceLandscape();
+    }, 500);
+  }
+});
+
+// Tangani orientation change
+window.addEventListener('orientationchange', () => {
+  if (isMobileOrAndroid() && window.innerWidth < window.innerHeight) {
+    // Jika masih portrait, coba lock landscape lagi
+    if (screen.orientation && screen.orientation.lock) {
+      screen.orientation.lock('landscape').catch(err => {
+        console.log('Could not lock orientation:', err);
+      });
+    }
+  }
+});
+
+// Loading screen
+window.addEventListener('load', () => {
+  setTimeout(() => {
+    document.getElementById('loadingScreen').style.display = 'none';
+  }, 2000);
+});
+
+/* ════ 3D CHARACTER ════ */
+(function() {
+  const canvas = document.getElementById('three-canvas');
+  const wrap   = canvas.parentElement;
+
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+
+  const scene  = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100);
+  camera.position.set(0, 1.4, 5.2);
+
+  function resize() {
+    renderer.setSize(wrap.clientWidth, wrap.clientHeight);
+    camera.aspect = wrap.clientWidth / wrap.clientHeight;
+    camera.updateProjectionMatrix();
+  }
+  resize();
+  new ResizeObserver(resize).observe(wrap);
+
+  // Lights
+  scene.add(new THREE.AmbientLight(0xffffff, 0.35));
+  const key = new THREE.DirectionalLight(0xf0a500, 2.8);
+  key.position.set(3,6,4); scene.add(key);
+  const rim = new THREE.DirectionalLight(0xffd060, 1.4);
+  rim.position.set(-4,2,-3); scene.add(rim);
+  const fill = new THREE.PointLight(0xf0a500, 0.9, 12);
+  fill.position.set(0,0,4); scene.add(fill);
+
+  // Ground disc
+  const disc = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.1,1.1,0.03,48),
+    new THREE.MeshBasicMaterial({color:0xf0a500, transparent:true, opacity:0.18})
+  );
+  disc.position.y = -1.52; scene.add(disc);
+
+  // Materials
+  const mG  = new THREE.MeshStandardMaterial({color:0xf0a500, metalness:0.82, roughness:0.22});
+  const mD  = new THREE.MeshStandardMaterial({color:0x141008, metalness:0.45, roughness:0.65});
+  const mV  = new THREE.MeshStandardMaterial({color:0xffd060, metalness:1.0,  roughness:0.04, emissive:0xf0a500, emissiveIntensity:0.55});
+  const mA  = new THREE.MeshStandardMaterial({color:0xc07800, metalness:0.88, roughness:0.22});
+  const mDA = new THREE.MeshStandardMaterial({color:0x241400, metalness:0.5,  roughness:0.55});
+
+  const group = new THREE.Group();
+
+  const B = (w,h,d,m,x,y,z) => {
+    const o = new THREE.Mesh(new THREE.BoxGeometry(w,h,d), m);
+    o.position.set(x,y,z); group.add(o); return o;
+  };
+  const S = (r,m,x,y,z,sx=1,sy=1,sz=1) => {
+    const o = new THREE.Mesh(new THREE.SphereGeometry(r,12,8), m);
+    o.position.set(x,y,z); o.scale.set(sx,sy,sz); group.add(o); return o;
+  };
+
+  // Torso + chest
+  B(0.76,0.86,0.42, mG,  0, 0.10, 0);
+  B(0.60,0.52,0.26, mA,  0, 0.22, 0.22);
+  B(0.04,0.42,0.05, mV, -0.18,0.22,0.35);
+  B(0.04,0.42,0.05, mV,  0.18,0.22,0.35);
+  B(0.80,0.17,0.44, mDA, 0,-0.35,0);
+  B(0.20,0.10,0.06, mV,  0,-0.35,0.24);
+  
+  const nk = new THREE.Mesh(new THREE.CylinderGeometry(0.12,0.14,0.16,8), mD);
+  nk.position.set(0,0.60,0); group.add(nk);
+  
+  B(0.50,0.50,0.50, mD,  0,0.82,0);
+  B(0.58,0.44,0.56, mG,  0,0.94,0);
+  B(0.12,0.11,0.52, mA,  0,1.18,0);
+  B(0.44,0.14,0.08, mV,  0,0.88,0.29);
+  B(0.08,0.30,0.40, mA, -0.30,0.94,0);
+  B(0.08,0.30,0.40, mA,  0.30,0.94,0);
+  
+  S(0.21, mA,-0.52,0.46,0, 1,0.78,0.88);
+  S(0.21, mA, 0.52,0.46,0, 1,0.78,0.88);
+  B(0.22,0.06,0.22, mV,-0.52,0.57,0);
+  B(0.22,0.06,0.22, mV, 0.52,0.57,0);
+  
+  [-0.60,0.60].forEach((x,i)=>{
+    B(0.22,0.50,0.27, mG,  x, 0.12,0);
+    B(0.24,0.12,0.29, mA,  x,-0.15,0);
+    B(0.20,0.43,0.23, mD,  x,-0.44,0);
+    B(0.18,0.14,0.18, mG,  x,-0.66,0);
+    if(i===1){
+      B(0.10,0.22,0.54, mDA, x,-0.65,0.10);
+      B(0.06,0.06,0.38, mA,  x,-0.58,0.38);
+      B(0.10,0.24,0.14, mG,  x,-0.76,-0.06);
+    }
+  });
+  
+  [-0.22,0.22].forEach(x=>{
+    B(0.30,0.56,0.36, mG, x,-0.75,0);
+    B(0.34,0.14,0.39, mA, x,-0.95,0);
+    B(0.26,0.49,0.31, mD, x,-1.28,0);
+    B(0.30,0.16,0.40, mA, x,-1.54,0.03);
+  });
+
+  group.position.y = 0.5;
+  scene.add(group);
+
+  // Mouse / touch drag
+  let dragging=false, px=0, py=0, rotY=0, rotX=0;
+
+  canvas.addEventListener('mousedown', e=>{ dragging=true; px=e.clientX; py=e.clientY; });
+  window.addEventListener('mouseup',   ()=>{ dragging=false; });
+  window.addEventListener('mousemove', e=>{
+    if(!dragging) return;
+    rotY += (e.clientX-px)*0.009; px=e.clientX;
+    rotX  = Math.max(-0.45, Math.min(0.45, rotX+(e.clientY-py)*0.007)); py=e.clientY;
+  });
+  canvas.addEventListener('touchstart', e=>{ dragging=true; px=e.touches[0].clientX; py=e.touches[0].clientY; });
+  canvas.addEventListener('touchend',   ()=>{ dragging=false; });
+  canvas.addEventListener('touchmove',  e=>{
+    if(!dragging) return;
+    rotY += (e.touches[0].clientX-px)*0.009; px=e.touches[0].clientX;
+    rotX  = Math.max(-0.45, Math.min(0.45, rotX+(e.touches[0].clientY-py)*0.007)); py=e.touches[0].clientY;
+  });
+
+  let t=0;
+  (function animate(){
+    requestAnimationFrame(animate);
+    t += 0.016;
+    group.rotation.y = rotY;
+    group.rotation.x = rotX;
+    group.position.y = 0.5 + Math.sin(t*0.7)*0.028;
+    mV.emissiveIntensity = 0.45 + Math.sin(t*1.8)*0.12;
+    renderer.render(scene, camera);
+  })();
+})();
+
+/* ════ CHAT TOGGLE ════ */
+let chatOpen = false;
+function toggleChat(){
+  chatOpen = !chatOpen;
+  document.getElementById('chatCollapse').classList.toggle('open', chatOpen);
+  document.getElementById('chatArrow').classList.toggle('up', chatOpen);
+}
+
+/* ════ CHAT SLIDE TOGGLE (Mobile) ════ */
+let chatSlideOpen = false;
+function toggleChatSlide(){
+  chatSlideOpen = !chatSlideOpen;
+  document.getElementById('chatBar').classList.toggle('slide-in', chatSlideOpen);
+  document.getElementById('chatBackdrop').classList.toggle('show', chatSlideOpen);
+  document.body.classList.toggle('chat-open', chatSlideOpen);
+  if(chatSlideOpen){
+    setTimeout(() => {
+      document.getElementById('chatInput').focus();
+    }, 300);
+  }
+}
+
+// Close chat slide ketika klik di area main (outside chat)
+function closeChatSlide(){
+  if(chatSlideOpen){
+    chatSlideOpen = false;
+    document.getElementById('chatBar').classList.remove('slide-in');
+    document.getElementById('chatBackdrop').classList.remove('show');
+    document.body.classList.remove('chat-open');
+  }
+}
+
+// Detect mobile landscape dan tambah event listener
+if(window.innerWidth <= 1024 && window.innerHeight <= 600){
+  document.getElementById('right-content')?.addEventListener('click', closeChatSlide);
+}
+
+/* ════ TAB SWITCH ════ */
+function switchTab(tab){
+  // Update nav tabs
+  document.getElementById('tabLobby').classList.toggle('active', tab==='lobby');
+  document.getElementById('tabConvert').classList.toggle('active', tab==='convert');
+  document.getElementById('tabBacksound').classList.toggle('active', tab==='backsound');
+  
+  // Update pages
+  document.getElementById('lobbyPage').style.display = tab==='lobby' ? 'flex' : 'none';
+  document.getElementById('convertPage').classList.toggle('active', tab==='convert');
+  document.getElementById('backsoundPage').classList.toggle('active', tab==='backsound');
+  
+  // Load data when tab opens
+  if(tab==='convert') loadConvertList();
+}
+
+/* ════ SOCKET + APP ════ */
+const socket = io();
+let currentUserId=null, currentUsername=null, selectedDuration=5;
+
+async function initializeFromSession(){
+  try{
+    const r = await fetch('/get-session-data');
+    if(!r.ok){ document.body.innerHTML=''; return; }
+    const d = await r.json();
+    currentUserId   = d.userId;
+    currentUsername = d.username;
+    document.getElementById('navUsername').textContent     = currentUsername;
+    document.getElementById('navAvatarLetter').textContent = currentUsername.charAt(0).toUpperCase();
+    loadUserStats(); loadGameHistory(); loadChatHistory(); loadConvertList();
+    socket.emit('lobbyJoin',{userId:currentUserId, username:currentUsername});
+  } catch(e){ window.location.href='/'; }
+}
+
+function loadUserStats(){ socket.emit('getLobbyStats',{userId:currentUserId}); }
+
+socket.on('lobbyStats', d=>{
+  if(d.error) return;
+  document.getElementById('totalGames').textContent  = d.totalGames;
+  document.getElementById('totalWins').textContent = d.totalWins + '/' + (d.totalGames - d.totalWins);
+  document.getElementById('winRate').textContent     = d.winRate+'%';
+  document.getElementById('playerPoints').textContent= d.points;
+  document.getElementById('navPoints').textContent   = d.points;
+});
+
+function loadGameHistory(){ socket.emit('getGameHistory',{userId:currentUserId}); }
+
+socket.on('gameHistory', d=>{
+  const div = document.getElementById('gameHistory');
+  if(d.error||!d.games||!d.games.length){ div.innerHTML='<div class="empty">No matches yet.</div>'; return; }
+  div.innerHTML = d.games.map(g=>{
+    const win = g.final_position==='WIN';
+    return `<div class="history-item ${win?'win':'loss'}">
+      <div class="hi-res">${win?'WIN':'LOSS'}</div>
+      <div class="hi-id">${g.game_id.substr(0,16)}...</div>
+      <div class="hi-date">${new Date(g.created_at).toLocaleDateString()}</div>
+    </div>`;
+  }).join('');
+});
+
+function renderOnlineUsers(list){
+  const c = document.getElementById('onlineUsersList');
+  if(!Array.isArray(list)||!list.length){ c.innerHTML='<div class="empty">No players online.</div>'; return; }
+  c.innerHTML = list.map(u=>`<div class="online-item">
+    <div class="online-dot"></div>
+    <span class="online-name">${u.username}</span>
+    <span class="online-id">#${u.userId}</span>
+  </div>`).join('');
+}
+socket.on('onlineUsersUpdate', d=>renderOnlineUsers((d&&d.onlineUsers)||[]));
+socket.on('onlineUsers',       d=>renderOnlineUsers((d&&d.onlineUsers)||[]));
+
+/* Chat */
+function appendChat({from,message,timestamp}){
+  const box  = document.getElementById('chatBox');
+  const time = new Date(timestamp).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+  const el   = document.createElement('div');
+  el.className='chat-msg';
+  el.innerHTML=`<span class="chat-from">${from}</span><span class="chat-time">${time}</span>${message}`;
+  box.appendChild(el); box.scrollTop=box.scrollHeight;
+  const h=JSON.parse(localStorage.getItem('chatHistory')||'[]');
+  h.push({from,message,timestamp}); if(h.length>50) h.shift();
+  localStorage.setItem('chatHistory',JSON.stringify(h));
+}
+function loadChatHistory(){
+  const box=document.getElementById('chatBox');
+  JSON.parse(localStorage.getItem('chatHistory')||'[]').forEach(m=>{
+    const time=new Date(m.timestamp).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+    const el=document.createElement('div'); el.className='chat-msg';
+    el.innerHTML=`<span class="chat-from">${m.from}</span><span class="chat-time">${time}</span>${m.message}`;
+    box.appendChild(el);
+  });
+  box.scrollTop=box.scrollHeight;
+}
+socket.on('publicMessage', d=>appendChat(d));
+
+document.getElementById('sendChatBtn').addEventListener('click',()=>{
+  const inp=document.getElementById('chatInput');
+  const msg=inp.value.trim(); if(!msg) return;
+  socket.emit('publicMessage',{message:msg}); inp.value='';
+});
+document.getElementById('chatInput').addEventListener('keydown',e=>{ if(e.key==='Enter') document.getElementById('sendChatBtn').click(); });
+
+/* Duration */
+document.querySelectorAll('.dur-btn').forEach(btn=>btn.addEventListener('click',()=>{
+  document.querySelectorAll('.dur-btn').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active'); selectedDuration=parseInt(btn.dataset.duration);
+}));
+
+/* Find Game */
+document.getElementById('startGameBtn').addEventListener('click',()=>{
+  document.getElementById('startGameBtn').disabled=true;
+  document.getElementById('cancelSeekBtn').style.display='block';
+  document.getElementById('matchStatus').style.display='block';
+  socket.emit('seekGame',{userId:currentUserId,username:currentUsername,timeControl:selectedDuration});
+});
+socket.on('waitingForMatch', d=>{
+  document.getElementById('statusText').textContent='⏳  Searching for opponent...';
+  document.getElementById('countdown').textContent='Queue: '+d.candidates;
+});
+socket.on('pairingFound', d=>{
+  document.getElementById('statusText').textContent='✓  Opponent found!';
+  let c=d.countdown||3;
+  const iv=setInterval(()=>{ if(c<=0)return clearInterval(iv); document.getElementById('countdown').textContent='Starting in: '+c--; },1000);
+});
+socket.on('botSpawned', d=>{
+  document.getElementById('statusText').textContent='🤖  Bot incoming!';
+  document.getElementById('countdown').textContent=d.botUsername;
+});
+socket.on('autoJoinGame', d=>{ window.location.href=`/game?gameId=${d.gameId}&count=${d.timeControl}`; });
+document.getElementById('cancelSeekBtn').addEventListener('click',()=>socket.emit('cancelSeek'));
+socket.on('seekCancelled',()=>{
+  document.getElementById('startGameBtn').disabled=false;
+  document.getElementById('cancelSeekBtn').style.display='none';
+  document.getElementById('matchStatus').style.display='none';
+});
+socket.on('seekError', d=>{
+  alert('Error: '+d.message);
+  document.getElementById('startGameBtn').disabled=false;
+  document.getElementById('cancelSeekBtn').style.display='none';
+  document.getElementById('matchStatus').style.display='none';
+});
+socket.on('pointsUpdated', d=>{ if(d?.points!==undefined){
+  document.getElementById('playerPoints').textContent=d.points;
+  document.getElementById('navPoints').textContent=d.points;
+}});
+
+/* Convert — with LocalStorage for Persistent History */
+const CONVERT_STORAGE_KEY = 'convertHistory';
+
+function saveConvertToStorage(request){
+  let history = JSON.parse(localStorage.getItem(CONVERT_STORAGE_KEY)) || [];
+  // Pastikan tidak ada duplikat
+  if(!history.find(h=>h.id===request.id)){
+    history.unshift(request);
+    // Simpan max 50 items
+    history = history.slice(0, 50);
+    localStorage.setItem(CONVERT_STORAGE_KEY, JSON.stringify(history));
+  }
+}
+
+function getConvertFromStorage(){
+  return JSON.parse(localStorage.getItem(CONVERT_STORAGE_KEY)) || [];
+}
+
+function mergeAndUpdateConvertHistory(serverRequests){
+  let stored = getConvertFromStorage();
+  // Merge: validasi status dari server, tapi simpan yang baru yang belum ada di server
+  serverRequests.forEach(sr => {
+    const idx = stored.findIndex(s=>s.id===sr.id);
+    if(idx>=0){
+      // Update status dari server
+      stored[idx] = {...stored[idx], ...sr};
+    } else {
+      stored.unshift(sr);
+    }
+  });
+  stored = stored.slice(0, 50);
+  localStorage.setItem(CONVERT_STORAGE_KEY, JSON.stringify(stored));
+  return stored;
+}
+
+function loadConvertList(){
+  const body = document.getElementById('convertTableBody');
+  
+  // Mula-mula tampilkan dari localStorage
+  let localHistory = getConvertFromStorage();
+  if(localHistory.length > 0){
+    body.innerHTML = localHistory.slice(0, 10).map(item=>`
+      <tr>
+        <td>${item.id}</td><td>${item.amount}</td>
+        <td style="color:${item.status==='pending'?'var(--gold)':item.status==='approved'?'var(--green)':'var(--red)'}">${item.status}</td>
+        <td>${new Date(item.createdAt).toLocaleDateString()}</td>
+      </tr>`).join('');
+  } else {
+    body.innerHTML='<tr><td colspan="4" style="color:var(--dim);padding:16px 0;">No requests yet.</td></tr>';
+  }
+  
+  // Fetch dari server untuk update status terbaru
+  fetch('/convert_list').then(r=>r.json()).then(data=>{
+    if(data.requests && data.requests.length){
+      // Merge dengan localStorage dan update
+      const merged = mergeAndUpdateConvertHistory(data.requests);
+      body.innerHTML = merged.slice(0, 10).map(item=>`
+        <tr>
+          <td>${item.id}</td><td>${item.amount}</td>
+          <td style="color:${item.status==='pending'?'var(--gold)':item.status==='approved'?'var(--green)':'var(--red)'}">${item.status}</td>
+          <td>${new Date(item.createdAt).toLocaleDateString()}</td>
+        </tr>`).join('');
+    }
+  }).catch(()=>{}); // Gunakan localStorage jika server tidak bisa diakses
+}
+
+document.getElementById('submitConvertBtn').addEventListener('click',async()=>{
+  const amount=Number(document.getElementById('convertAmount').value);
+  if(!amount||amount<=0){document.getElementById('convertStatus').textContent='Enter a valid amount.';return;}
+  const res=await fetch('/convert_point',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({amount})});
+  const data=await res.json();
+  document.getElementById('convertStatus').textContent=data.success?`Queued (ID: ${data.requestId})`:(data.message||'Failed');
+  if(data.success){
+    // Simpan langsung ke localStorage
+    const newRequest = {
+      id: data.requestId,
+      amount: amount,
+      status: 'pending',
+      createdAt: new Date().toISOString()
+    };
+    saveConvertToStorage(newRequest);
+    document.getElementById('convertAmount').value = '';
+    loadConvertList();
+    socket.emit('getLobbyStats',{userId:currentUserId});
+  }
+});
+
+/* Backsound */
+let currentBacksound = null;
+
+function loadBacksound() {
+  fetch('/get-backsound')
+    .then(res => res.json())
+    .then(data => {
+      if (data.backsound) {
+        currentBacksound = data.backsound;
+        document.getElementById('backsoundAudio').src = data.backsound;
+        document.getElementById('backsoundAudio').play();
+      } else {
+        document.getElementById('backsoundAudio').src = 'back.mp3';
+        document.getElementById('backsoundAudio').play();
+      }
+    })
+    .catch(err => {
+      console.error('Failed to load backsound:', err);
+      document.getElementById('backsoundAudio').src = 'back.mp3';
+      document.getElementById('backsoundAudio').play();
+    });
+}
+
+document.getElementById('uploadBacksoundBtn').addEventListener('click', () => {
+  const file = document.getElementById('backsoundFile').files[0];
+  if (!file) {
+    document.getElementById('backsoundStatus').textContent = 'Please select a file.';
+    return;
+  }
+  const formData = new FormData();
+  formData.append('backsound', file);
+  fetch('/upload-backsound', {
+    method: 'POST',
+    body: formData
+  })
+  .then(res => res.json())
+  .then(data => {
+    document.getElementById('backsoundStatus').textContent = data.success ? 'Backsound uploaded successfully!' : (data.message || 'Upload failed.');
+    if (data.success) {
+      loadBacksound();
+      document.getElementById('backsoundFile').value = '';
+    }
+  })
+  .catch(err => {
+    console.error('Upload error:', err);
+    document.getElementById('backsoundStatus').textContent = 'Upload failed.';
+  });
+});
+
+document.getElementById('playBacksoundBtn').addEventListener('click', () => {
+  document.getElementById('backsoundAudio').play();
+});
+
+document.getElementById('stopBacksoundBtn').addEventListener('click', () => {
+  document.getElementById('backsoundAudio').pause();
+  document.getElementById('backsoundAudio').currentTime = 0;
+});
+
+// Logout
+document.getElementById('logoutBtn').addEventListener('click',()=>{window.location.href='/';});
+
+// Init
+socket.on('connect',()=>initializeFromSession());
+if(socket.connected) initializeFromSession();
+
+// Load backsound on init
+loadBacksound();
+</script>
+
+</body>
+</html>

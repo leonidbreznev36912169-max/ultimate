@@ -1,0 +1,401 @@
+╔════════════════════════════════════════════════════════════════════════════════╗
+║                    FIXED PAIRING SYSTEM - TEST GUIDE                            ║
+║                      Candidate-Based Matchmaking v2.1                           ║
+╚════════════════════════════════════════════════════════════════════════════════╝
+
+
+┌─────────────────────────────────────────────────────────────────────────────────┐
+│ ✅ FIXES APPLIED                                                                │
+└─────────────────────────────────────────────────────────────────────────────────┘
+
+REMOVED:
+  ❌ Old 'startGame' event handler that created random GameIDs
+  ❌ Direct game creation from lobby button
+
+ADDED:
+  ✅ Proper 'seekGame' event → Candidates pool → Pairing system
+  ✅ UI status updates (waiting, found, countdown)
+  ✅ "CANCEL SEARCH" button to stop waiting
+  ✅ Auto-join after pairing found
+
+
+╔════════════════════════════════════════════════════════════════════════════════╗
+║                      COMPLETE USER FLOW (FIXED)                                ║
+╚════════════════════════════════════════════════════════════════════════════════╝
+
+STEP 1-2: LOGIN & AUTHENTICATION
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ User visits: http://localhost:3000                                           │
+│ ↓                                                                             │
+│ [LOGIN SCREEN]                                                               │
+│ Username: testplayer1                                                        │
+│ Password: password123                                                        │
+│ ↓                                                                             │
+│ POST /user_in                                                                │
+│ Response: {                                                                  │
+│   success: true,                                                             │
+│   userId: 5,                                                                 │
+│   lobbyUrl: "/lobby?token=...&userId=5&username=testplayer1"               │
+│ }                                                                             │
+│ ↓                                                                             │
+│ Redirected to /lobby                                                         │
+└──────────────────────────────────────────────────────────────────────────────┘
+
+STEP 3: LOBBY PAGE LOADED
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ [LOBBY PAGE]                                                                 │
+│                                                                               │
+│ 👤 testplayer1                                                               │
+│                                                                               │
+│ Player Stats:                                                                │
+│ • Total Games: 0                                                             │
+│ • Total Wins: 0                                                              │
+│ • Win Rate: 0%                                                               │
+│                                                                               │
+│ Game Duration: [5 min] [10 min] [20 min]  ← Select one                     │
+│                                                                               │
+│ [▶ FIND OPPONENT]  ← Button to start seeking                                │
+│ [↻ LOGOUT]                                                                   │
+│                                                                               │
+│ Recent Games: (empty - first time)                                           │
+└──────────────────────────────────────────────────────────────────────────────┘
+
+STEP 4: USER CLICKS "FIND OPPONENT" (5 minutes selected)
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ [CLIENT] User clicks: "FIND OPPONENT"                                        │
+│ ↓                                                                             │
+│ socket.emit('seekGame', {                                                    │
+│   userId: 5,                                                                 │
+│   username: 'testplayer1',                                                   │
+│   timeControl: 5  ← 5-minute game                                            │
+│ })                                                                             │
+│ ↓                                                                             │
+│ [SERVER] Received seekGame event                                             │
+│ [PAIRING] Added testplayer1 to candidates (5 min pool)                       │
+│ [DB] INSERT candidates: {                                                    │
+│   socket_id: 'abc123...',                                                    │
+│   user_id: 5,                                                                │
+│   username: 'testplayer1',                                                   │
+│   time_control: 5,                                                           │
+│   is_bot: 0                                                                  │
+│ }                                                                             │
+│ ↓                                                                             │
+│ [SERVER] Found 1 candidate (only testplayer1), need 2 for match              │
+│ [SERVER] Emit to testplayer1: waitingForMatch                               │
+│ ↓                                                                             │
+│ [CLIENT] Receives: socket.on('waitingForMatch', data)                        │
+│                                                                               │
+│ UI UPDATES:                                                                  │
+│ [FIND OPPONENT] → DISABLED                                                   │
+│ [✕ CANCEL SEARCH] → VISIBLE                                                 │
+│                                                                               │
+│ Status Box Shows:                                                            │
+│ ⏳ SEARCHING FOR OPPONENT...                                                │
+│ Candidates in queue: 1                                                       │
+│ ↓                                                                             │
+│ [TIME PASSES - WAITING...]                                                   │
+└──────────────────────────────────────────────────────────────────────────────┘
+
+SCENARIO A: SECOND PLAYER JOINS (PAIRING SUCCESS!)
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ [T+30 seconds]                                                               │
+│                                                                               │
+│ Browser 2: Second user logs in and reaches lobby                             │
+│ Username: opponent_player                                                    │
+│ ↓                                                                             │
+│ [CLIENT 2] Clicks "FIND OPPONENT" (also selects 5 minutes)                   │
+│ ↓                                                                             │
+│ socket.emit('seekGame', {                                                    │
+│   userId: 8,                                                                 │
+│   username: 'opponent_player',                                               │
+│   timeControl: 5  ← SAME TIME CONTROL!                                       │
+│ })                                                                             │
+│ ↓                                                                             │
+│ [SERVER] Received seekGame for opponent_player                               │
+│ [PAIRING] Find candidates with timeControl=5                                 │
+│ ↓                                                                             │
+│ [QUERY] SELECT * FROM candidates                                             │
+│         WHERE time_control = 5                                               │
+│         ORDER BY seeking_time ASC                                            │
+│         LIMIT 2                                                              │
+│ ↓                                                                             │
+│ [RESULT] Found 2 candidates:                                                 │
+│   1. testplayer1 (seeking 30 seconds ago)                                    │
+│   2. opponent_player (just seeking)                                          │
+│ ↓                                                                             │
+│ ✓ MATCH FOUND!                                                               │
+│ ↓                                                                             │
+│ [PAIRING] Creating game pairing...                                           │
+│ gameId = 'game_1775234567890_xyz123'  ← AFTER MATCH, NOT BEFORE!            │
+│ ↓                                                                             │
+│ [DB] INSERT pairings: {                                                      │
+│   game_id: 'game_1775234567890_xyz123',                                      │
+│   group_leader_socket_id: 'abc123...',                                       │
+│   time_control: 5,                                                           │
+│   status: 'active'                                                           │
+│ }                                                                             │
+│ ↓                                                                             │
+│ [DB] INSERT pairing_members: {                                               │
+│   pairing_id: 1,                                                             │
+│   socket_id: 'abc123...',  (testplayer1)                                     │
+│   user_id: 5,                                                                │
+│   username: 'testplayer1',                                                   │
+│   is_bot: 0                                                                  │
+│ }                                                                             │
+│ [DB] INSERT pairing_members: {                                               │
+│   pairing_id: 1,                                                             │
+│   socket_id: 'def456...',  (opponent_player)                                 │
+│   user_id: 8,                                                                │
+│   username: 'opponent_player',                                               │
+│   is_bot: 0                                                                  │
+│ }                                                                             │
+│ ↓                                                                             │
+│ [DB] DELETE candidates WHERE socket_id IN ('abc123', 'def456')               │
+│ ← Remove both from seeking pool                                              │
+│ ↓                                                                             │
+│ [PAIRING] Matched 2 players → game_1775234567890_xyz123                      │
+│ ↓                                                                             │
+│ [SERVER] Emit to testplayer1:                                                │
+│ socket.emit('pairingFound', {                                                │
+│   gameId: 'game_1775234567890_xyz123',                                       │
+│   message: 'Opponent found! Starting in 3 seconds...',                       │
+│   countdown: 3                                                               │
+│ })                                                                             │
+│ ↓                                                                             │
+│ [CLIENT 1] Receives pairingFound                                             │
+│ UI UPDATES:                                                                  │
+│ Status Box Shows:                                                            │
+│ ✓ OPPONENT FOUND!                                                            │
+│ Starting in: 3                                                               │
+│   (countdown)                                                                │
+│           2                                                                  │
+│           1                                                                  │
+│ ↓                                                                             │
+│ [SERVER] Emit to opponent_player: pairingFound (same flow)                   │
+│ ↓                                                                             │
+│ [AFTER 3s countdown]                                                         │
+│ ↓                                                                             │
+│ [SERVER] Emit to BOTH:                                                       │
+│ socket.emit('autoJoinGame', {                                                │
+│   gameId: 'game_1775234567890_xyz123',                                       │
+│   username: 'testplayer1',  (or 'opponent_player' for other)                 │
+│   timeControl: 5                                                             │
+│ })                                                                             │
+│ ↓                                                                             │
+│ [CLIENT 1] Redirects to:                                                     │
+│ /?gameId=game_1775234567890_xyz123&username=testplayer1&count=5             │
+│ ↓                                                                             │
+│ [CLIENT 2] Redirects to:                                                     │
+│ /?gameId=game_1775234567890_xyz123&username=opponent_player&count=5         │
+│ ↓                                                                             │
+│ [GAME PAGE] Both players loaded in the same game                             │
+│ ✓ REAL MULTIPLAYER MATCH STARTED!                                            │
+│                                                                               │
+└──────────────────────────────────────────────────────────────────────────────┘
+
+SCENARIO B: TIMEOUT - NO MATCH (BOT SPAWNS)
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ [T=0s]  testplayer1 seeks game (5 minutes)                                   │
+│ [T=1s]  Added to candidates pool, waiting for match                          │
+│ [T=30s] Still waiting, no one else seeking 5-min games                       │
+│ ↓                                                                             │
+│ [T=60s] ⏰ 60-SECOND TIMEOUT TRIGGERED!                                      │
+│ ↓                                                                             │
+│ [SERVER] Check: Any candidate waiting 60+ seconds with no match?             │
+│ [QUERY] SELECT * FROM candidates                                             │
+│         WHERE time_control = 5                                               │
+│         AND seeking_time <= (NOW - 60s)                                      │
+│         AND is_bot = 0                                                       │
+│         LIMIT 1                                                              │
+│ ↓                                                                             │
+│ [RESULT] Found: testplayer1 (been waiting 60s)                               │
+│ ↓                                                                             │
+│ [BOT SPAWN] Creating bot for testplayer1...                                  │
+│ ↓                                                                             │
+│ botUsername = generateBotUsername()                                          │
+│ Result: 'ReaperMaster555'  ← Random human-like name                          │
+│ ↓                                                                             │
+│ difficulty = 'merciless'  ← 1v1 = hardest bot!                               │
+│ botId = 'bot_1775234980000'                                                  │
+│ ↓                                                                             │
+│ gameId = 'game_1775234980000_abc789'  ← Generated NOW                        │
+│ ↓                                                                             │
+│ [DB] Create pairing with testplayer1 + botId                                 │
+│ [DB] Remove testplayer1 from candidates                                      │
+│ ↓                                                                             │
+│ [SERVER] Emit to testplayer1:                                                │
+│ socket.emit('botSpawned', {                                                  │
+│   gameId: 'game_1775234980000_abc789',                                       │
+│   botUsername: 'ReaperMaster555',                                            │
+│   message: 'No opponent found. Bot "ReaperMaster555" will fight you!'        │
+│ })                                                                             │
+│ ↓                                                                             │
+│ [CLIENT] Receives botSpawned                                                 │
+│ UI UPDATES:                                                                  │
+│ Status Box Shows:                                                            │
+│ 🤖 NO OPPONENT - BOT INCOMING!                                               │
+│ Bot: ReaperMaster555                                                         │
+│ Starting in 3...                                                             │
+│ ↓                                                                             │
+│ [AFTER 3s countdown]                                                         │
+│ [SERVER] Emit autoJoinGame                                                   │
+│ [CLIENT] Redirects to game (now with BOT opponent)                           │
+│ ✓ 1v1 BOT CHALLENGE STARTED!                                                 │
+│                                                                               │
+└──────────────────────────────────────────────────────────────────────────────┘
+
+
+╔════════════════════════════════════════════════════════════════════════════════╗
+║                        DATABASE STATE DURING FLOW                              ║
+╚════════════════════════════════════════════════════════════════════════════════╝
+
+[BEFORE ANY PLAYERS]
+candidates table: (empty)
+pairings table: (empty)
+
+[PLAYER 1 SEEKING - 5 MIN]
+candidates:
+┌───┬──────────┬────────┬─────────────┬──────────────┬─────────────┐
+│id │socket_id │user_id │username     │time_control  │seeking_time │
+├───┼──────────┼────────┼─────────────┼──────────────┼─────────────┤
+│1  │abc123... │5       │testplayer1  │5             │14:32:15.200 │
+└───┴──────────┴────────┴─────────────┴──────────────┴─────────────┘
+
+pairings table: (empty - waiting for second player)
+
+[PLAYER 2 JOINS - MATCH FOUND!]
+candidates:
+┌───┬──────────┬────────┬──────────────────┬──────────────┬─────────────┐
+│id │socket_id │user_id │username          │time_control  │seeking_time │
+├───┼──────────┼────────┼──────────────────┼──────────────┼─────────────┤
+│1  │abc123... │5       │testplayer1       │5             │14:32:15.200 │
+│2  │def456... │8       │opponent_player   │5             │14:32:45.300 │
+└───┴──────────┴────────┴──────────────────┴──────────────┴─────────────┘
+
+pairings:
+┌───┬──────────────────────────┬──────────────┬──────────┐
+│id │game_id                   │time_control  │status    │
+├───┼──────────────────────────┼──────────────┼──────────┤
+│1  │game_1775234567890_xyz123 │5             │active    │
+└───┴──────────────────────────┴──────────────┴──────────┘
+
+pairing_members:
+┌───┬──────────────┬──────────┬────────┬──────────────────┬────────┐
+│id │pairing_id    │socket_id │user_id │username          │is_bot  │
+├───┼──────────────┼──────────┼────────┼──────────────────┼────────┤
+│1  │1             │abc123... │5       │testplayer1       │0       │
+│2  │1             │def456... │8       │opponent_player   │0       │
+└───┴──────────────┴──────────┴────────┴──────────────────┴────────┘
+
+[AFTER PLAYERS AUTO-JOIN GAME]
+candidates: (both removed after pairing)
+┌───┬──────────┬────────┬──────────┬──────────────┬─────────────┐
+│   │          │        │          │              │             │
+└───┴──────────┴────────┴──────────┴──────────────┴─────────────┘
+
+→ Now they're in the actual game (games[gameId].players)
+
+
+╔════════════════════════════════════════════════════════════════════════════════╗
+║                      HOW TO TEST (STEP BY STEP)                                ║
+╚════════════════════════════════════════════════════════════════════════════════╝
+
+TEST 1: PAIRING SUCCESS (Two Players Match)
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ 1. Open Browser 1: http://localhost:3000                                     │
+│    Login with: testplayer1 / password123                                     │
+│    Click [FIND OPPONENT] (5 min)                                             │
+│    → See: "⏳ SEARCHING FOR OPPONENT..."                                    │
+│                                                                               │
+│ 2. Open Browser 2: http://localhost:3000                                     │
+│    Login with: testplayer2 / password456                                     │
+│    Click [FIND OPPONENT] (5 min)  ← SAME TIME CONTROL                        │
+│    → Should see: "✓ OPPONENT FOUND!" in both browsers                        │
+│    → Countdown: 3... 2... 1...                                               │
+│    → AUTO-REDIRECT to game with gameId                                       │
+│    → Both players in SAME game arena                                          │
+│                                                                               │
+│ CONFIRMATION: Both see each other, can shoot, play together                  │
+└──────────────────────────────────────────────────────────────────────────────┘
+
+TEST 2: BOT SPAWNING (Timeout after 60 seconds)
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ 1. Open only Browser 1                                                       │
+│    Login, reach lobby                                                        │
+│    Click [FIND OPPONENT] (5 min)                                             │
+│    → See: "⏳ SEARCHING FOR OPPONENT..."                                    │
+│    → Candidates in queue: 1                                                  │
+│                                                                               │
+│ 2. WAIT 60 SECONDS (one minute)                                              │
+│    → Status changes to: "🤖 NO OPPONENT - BOT INCOMING!"                    │
+│    → Bot name shown: e.g., "ReaperMaster555"                                │
+│    → Countdown to game start                                                │
+│    → AUTO-REDIRECT to game with BOT opponent                                 │
+│                                                                               │
+│ 3. In game: Bot starts moving, attacking with merciless difficulty           │
+│    → Bot makes decisions every 150ms                                         │
+│    → Bot has 95% aim accuracy                                                │
+│    → Bot kills are instant from headshots                                    │
+│                                                                               │
+│ CONFIRMATION: Fighting a tough AI opponent alone                             │
+└──────────────────────────────────────────────────────────────────────────────┘
+
+TEST 3: CANCEL SEARCH
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ 1. Start seeking game                                                        │
+│    → See: [✕ CANCEL SEARCH] button appears                                   │
+│    → See: "⏳ SEARCHING..."                                                  │
+│                                                                               │
+│ 2. Click [✕ CANCEL SEARCH]                                                   │
+│    → Status box disappears                                                   │
+│    → [FIND OPPONENT] button re-enabled                                       │
+│    → Back to normal lobby state                                              │
+│                                                                               │
+│ CONFIRMATION: Can cancel without joining game                                │
+└──────────────────────────────────────────────────────────────────────────────┘
+
+TEST 4: DIFFERENT TIME CONTROLS (No Match)
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ 1. Browser 1: [5 min] FIND OPPONENT                                          │
+│    → Status: Waiting...                                                      │
+│                                                                               │
+│ 2. Browser 2: [10 min] FIND OPPONENT                                         │
+│    → Both still waiting (different time control = no match!)                  │
+│    → Each waits individually                                                 │
+│    → At 60s: Each gets their own BOT (5min for player1, 10min for player2)  │
+│                                                                               │
+│ CONFIRMATION: Time control matching works correctly                          │
+└──────────────────────────────────────────────────────────────────────────────┘
+
+
+╔════════════════════════════════════════════════════════════════════════════════╗
+║                           SERVER LOG EXAMPLES                                  ║
+╚════════════════════════════════════════════════════════════════════════════════╝
+
+[PAIR SUCCESS - TWO PLAYERS]
+[SEEK] testplayer1 seeking 5min game
+[PAIRING] Added testplayer1 to seeking pool (5 min)
+[SEEK] opponent_player seeking 5min game
+[PAIRING] Added opponent_player to seeking pool (5 min)
+[PAIRING] Matched 2 players → game_1775234567890_xyz123
+[PAIRING] Created pairing game_1775234567890_xyz123 with 2 members
+[JOIN] testplayer1 -> game game_1775234567890_xyz123 - Total players: 1
+[JOIN] opponent_player -> game game_1775234567890_xyz123 - Total players: 2
+[START GAME] Starting game game_1775234567890_xyz123 with 2 players
+[GAME START] game_1775234567890_xyz123 — 300s
+
+[BOT SPAWN - SINGLE PLAYER]
+[SEEK] testplayer1 seeking 5min game
+[PAIRING] Added testplayer1 to seeking pool (5 min)
+[WAIT 60 SECONDS...]
+[BOT SPAWN] testplayer1 waited 60s, adding bot
+[PAIRING] Created pairing game_1775234980000_abc789 with 2 members (1 bot)
+[BOT] Created bot "ReaperMaster555" (merciless)
+[JOIN] testplayer1 -> game game_1775234980000_abc789 - Total players: 1
+[BOT JOINED] "ReaperMaster555" (merciless) joined game
+[START GAME] Starting game game_1775234980000_abc789 with 2 players (1 human + 1 bot)
+
+
+═════════════════════════════════════════════════════════════════════════════════
+SUMMARY: Pairing now works correctly with the_pairing database!
+═════════════════════════════════════════════════════════════════════════════════

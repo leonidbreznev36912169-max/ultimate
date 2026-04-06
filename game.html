@@ -1,0 +1,2271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Multiplayer FPS Game</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; touch-action: none; }
+  html, body { 
+    width: 100%; 
+    height: 100%; 
+    overflow: hidden;
+    position: fixed;
+    top: 0;
+    left: 0;
+  }
+  body { 
+    background: #000; 
+    font-family: 'Courier New', monospace;
+    margin: 0;
+    padding: 0;
+  }
+  canvas { 
+    display: block; 
+    width: 100vw !important; 
+    height: 100vh !important;
+    position: fixed;
+    top: 0;
+    left: 0;
+  }
+  #hud {
+    position: fixed; 
+    top: 0; 
+    left: 0; 
+    width: 100%; 
+    height: 100%;
+    pointer-events: none; 
+    color: #0ff;
+    z-index: 30;
+  }
+  #crosshair {
+    position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    width: 20px; height: 20px;
+  }
+  #crosshair::before, #crosshair::after {
+    content: ''; position: absolute; background: rgba(0,255,200,0.9);
+  }
+  #crosshair::before { width: 2px; height: 100%; left: 50%; transform: translateX(-50%); }
+  #crosshair::after { width: 100%; height: 2px; top: 50%; transform: translateY(-50%); }
+  #health-bar {
+    position: absolute; bottom: 30px; left: 30px;
+    display: flex; flex-direction: column; gap: 4px;
+  }
+  #health-label { font-size: 11px; letter-spacing: 2px; color: #0f8; text-transform: uppercase; }
+  #health-track {
+    width: 180px; height: 8px; background: rgba(255,255,255,0.1);
+    border: 1px solid rgba(0,255,128,0.3); border-radius: 2px; overflow: hidden;
+  }
+  #health-fill {
+    height: 100%; width: 100%; background: linear-gradient(90deg, #0f8, #0ff);
+    transition: width 0.3s; border-radius: 2px;
+  }
+  #health-num { font-size: 22px; font-weight: bold; color: #0f8; }
+  #ammo {
+    position: absolute; top: 80px; right: 30px; text-align: left;
+  }
+  #ammo-num { font-size: 36px; font-weight: bold; color: #0ff; line-height: 1; }
+  #ammo-label { font-size: 10px; letter-spacing: 3px; color: rgba(0,255,255,0.5); }
+  #bullets {
+    position: absolute; top: 20px; left: 30px; text-align: left;
+  }
+  #bullets-num { font-size: 36px; font-weight: bold; color: #0ff; line-height: 1; }
+  #bullets-label { font-size: 10px; letter-spacing: 3px; color: rgba(0,255,255,0.5); }
+  #weapon {
+    position: absolute; bottom: 80px; right: 30px; text-align: right;
+  }
+  #weapon-name { font-size: 14px; font-weight: bold; color: #ffaa00; }
+  #kills {
+    position: absolute; top: 20px; right: 30px;
+    font-size: 13px; letter-spacing: 2px; color: #ff4466;
+  }
+  #grenades {
+    position: absolute; bottom: 30px; left: 50%; transform: translateX(-50%);
+    text-align: center;
+  }
+  #grenades-num { font-size: 24px; font-weight: bold; color: #ffaa00; line-height: 1; }
+  #grenades-label { font-size: 10px; letter-spacing: 3px; color: rgba(255,170,0,0.5); }
+  #player-info {
+    position: absolute; top: 100px; left: 30px;
+    font-size: 12px; letter-spacing: 1px; color: #0f8;
+  }
+  #enemy-health-bar {
+    position: absolute; top: 20px; left: 50%; transform: translateX(-50%);
+    width: 200px; text-align: center;
+  }
+  #enemy-health-label { font-size: 10px; letter-spacing: 2px; color: #f44; margin-bottom: 4px; }
+  #enemy-health-track {
+    width: 100%; height: 6px; background: rgba(255,0,0,0.2);
+    border: 1px solid rgba(255,68,68,0.3); border-radius: 2px; overflow: hidden;
+  }
+  #enemy-health-fill {
+    height: 100%; width: 100%; background: linear-gradient(90deg, #f44, #f84);
+    transition: width 0.2s; border-radius: 2px;
+  }
+  #damage-flash {
+    position: fixed; 
+    top: 0; 
+    left: 0; 
+    width: 100%; 
+    height: 100%;
+    background: rgba(255,0,0,0.3); 
+    pointer-events: none; 
+    opacity: 0;
+    z-index: 35;
+    transition: opacity 0.1s;
+  }
+  #overlay {
+    position: fixed; 
+    top: 0; 
+    left: 0; 
+    width: 100%; 
+    height: 100%;
+    background: rgba(0,0,0,0.95); 
+    display: flex; 
+    flex-direction: column;
+    align-items: center; 
+    justify-content: center; 
+    gap: 20px; 
+    z-index: 200;
+    color: #0ff;
+  }
+  #overlay.hidden { display: none; }
+  #overlay h1 { font-size: 48px; letter-spacing: 8px; text-transform: uppercase; text-shadow: 0 0 20px #0ff; }
+  #overlay p { font-size: 14px; letter-spacing: 2px; color: rgba(0,255,255,0.6); max-width: 600px; text-align: center; }
+  #overlay button {
+    margin-top: 10px; padding: 12px 40px; background: transparent;
+    border: 1px solid #0ff; color: #0ff; font-family: 'Courier New', monospace;
+    font-size: 14px; letter-spacing: 4px; cursor: pointer; text-transform: uppercase;
+    transition: all 0.2s; pointer-events: all;
+  }
+  #overlay button:hover { background: rgba(0,255,255,0.1); box-shadow: 0 0 20px rgba(0,255,255,0.3); }
+  #end-screen { display: flex; flex-direction: column; gap: 20px; text-align: center; }
+  #end-screen h2 { font-size: 36px; color: #ff4466; }
+  #end-screen p { font-size: 18px; }
+
+  #reload-indicator {
+    position: absolute; bottom: 80px; left: 50%; transform: translateX(-50%);
+    font-size: 13px; letter-spacing: 4px; color: #ff8800; opacity: 0;
+    transition: opacity 0.2s;
+  }
+  #reload-indicator.visible { opacity: 1; }
+
+  /* =====================================================================
+     MOBILE CONTROLS
+     ===================================================================== */
+  #mobile-controls {
+    display: none;
+    position: fixed;
+    bottom: 0; 
+    left: 0; 
+    width: 100%; 
+    height: 100%;
+    pointer-events: none;
+    z-index: 50;
+  }
+
+  /* Show mobile controls on touch devices or small screens */
+  @media (max-width: 900px), (pointer: coarse) {
+    #mobile-controls { display: block; }
+  }
+
+  /* Joystick zone — left bottom */
+  #joystick-zone {
+    position: absolute;
+    bottom: env(safe-area-inset-bottom, 20px);
+    left: 20px;
+    width: 160px;
+    height: 160px;
+    pointer-events: all;
+  }
+
+  #joystick-base {
+    position: absolute;
+    width: 140px; height: 140px;
+    border-radius: 50%;
+    background: rgba(0,255,200,0.08);
+    border: 2px solid rgba(0,255,200,0.3);
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    box-shadow: 0 0 20px rgba(0,255,200,0.1) inset;
+  }
+
+  #joystick-knob {
+    position: absolute;
+    width: 56px; height: 56px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, rgba(0,255,200,0.7), rgba(0,200,160,0.4));
+    border: 2px solid rgba(0,255,200,0.6);
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    box-shadow: 0 0 14px rgba(0,255,200,0.4);
+    transition: transform 0.05s ease;
+    pointer-events: none;
+  }
+
+  /* Look / camera zone — right side, most of screen */
+  #look-zone {
+    position: absolute;
+    top: 0; right: 0;
+    width: calc(100% - 200px);
+    height: calc(100% - 80px);
+    pointer-events: all;
+  }
+
+  /* Action buttons — right bottom */
+  #action-buttons {
+    position: absolute;
+    bottom: calc(env(safe-area-inset-bottom, 20px) + 10px);
+    right: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    align-items: flex-end;
+    pointer-events: all;
+  }
+
+  .mobile-btn {
+    width: 70px; height: 70px;
+    border-radius: 50%;
+    border: none;
+    font-family: 'Courier New', monospace;
+    font-size: 11px;
+    font-weight: bold;
+    letter-spacing: 1px;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+    transition: transform 0.08s, opacity 0.08s;
+    pointer-events: all;
+  }
+
+  .mobile-btn:active { transform: scale(0.88); opacity: 0.75; }
+
+  #btn-shoot {
+    width: 84px; height: 84px;
+    background: radial-gradient(circle at 35% 35%, rgba(255,50,50,0.9), rgba(180,0,0,0.8));
+    border: 2.5px solid rgba(255,100,100,0.7);
+    color: #fff;
+    box-shadow: 0 0 20px rgba(255,50,50,0.5);
+    font-size: 22px;
+  }
+
+  #btn-shoot .btn-label { font-size: 9px; letter-spacing: 2px; color: rgba(255,200,200,0.8); }
+
+  #btn-jump {
+    background: radial-gradient(circle at 35% 35%, rgba(0,200,255,0.7), rgba(0,100,200,0.6));
+    border: 2px solid rgba(0,200,255,0.5);
+    color: #fff;
+    box-shadow: 0 0 14px rgba(0,200,255,0.3);
+    font-size: 18px;
+  }
+
+  #btn-jump .btn-label { font-size: 8px; letter-spacing: 1px; color: rgba(200,240,255,0.8); }
+
+  #btn-grenade {
+    background: radial-gradient(circle at 35% 35%, rgba(255,180,0,0.7), rgba(180,100,0,0.6));
+    border: 2px solid rgba(255,180,0,0.5);
+    color: #fff;
+    box-shadow: 0 0 14px rgba(255,180,0,0.3);
+    font-size: 18px;
+  }
+
+  #btn-grenade .btn-label { font-size: 8px; letter-spacing: 1px; color: rgba(255,230,150,0.8); }
+
+  #btn-switch {
+    width: 56px; height: 56px;
+    background: radial-gradient(circle at 35% 35%, rgba(180,80,255,0.7), rgba(100,0,180,0.6));
+    border: 2px solid rgba(180,80,255,0.5);
+    color: #fff;
+    box-shadow: 0 0 12px rgba(180,80,255,0.3);
+    font-size: 14px;
+  }
+
+  /* Mobile controls adjustments for landscape */
+  @media (orientation: landscape) and (max-height: 600px) {
+    #joystick-zone { bottom: 10px; left: 10px; width: 120px; height: 120px; }
+    #joystick-base { width: 100px; height: 100px; }
+    #joystick-knob { width: 40px; height: 40px; }
+    #btn-shoot { width: 60px; height: 60px; font-size: 16px; }
+    #btn-jump { width: 50px; height: 50px; font-size: 14px; }
+    #btn-grenade { width: 50px; height: 50px; font-size: 14px; }
+    #btn-switch { width: 40px; height: 40px; font-size: 12px; }
+    #shoot-zone { bottom: 10px; right: 10px; }
+    #action-zone { bottom: 10px; right: 80px; }
+  }
+
+
+  /* Landscape orientation hint banner */
+  #landscape-hint {
+    display: none;
+    position: fixed;
+    top: 0; 
+    left: 0; 
+    width: 100%; 
+    height: 100%;
+    background: rgba(0,0,0,0.97);
+    z-index: 200;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    color: #0ff;
+    gap: 20px;
+  }
+
+  @media (max-width: 1200px) {
+    #landscape-hint {
+      width: 100vw;
+      height: 100vh;
+    }
+  }
+
+  #landscape-hint .rotate-icon {
+    font-size: 80px;
+    animation: rotateHint 2s ease-in-out infinite;
+  }
+
+  @keyframes rotateHint {
+    0%,100% { transform: rotate(0deg); }
+    50% { transform: rotate(90deg); }
+  }
+
+  #landscape-hint p { font-size: 16px; letter-spacing: 3px; text-align: center; }
+
+  /* Mobile HUD adjustments */
+  @media (max-width: 900px), (pointer: coarse) {
+    #health-bar { top: 20px; left: 16px; }
+    #health-track { width: 130px; }
+    #health-num { font-size: 16px; }
+    #ammo { top: 60px; right: 16px; text-align: right; }
+    #ammo-num { font-size: 26px; }
+    #bullets { top: 80px; left: 16px; }
+    #bullets-num { font-size: 26px; }
+    #bullets-label { font-size: 9px; }
+    #weapon { bottom: calc(env(safe-area-inset-bottom, 20px) + 220px); left: 16px; text-align: left; }
+    #weapon-name { font-size: 11px; }
+    #grenades { bottom: calc(env(safe-area-inset-bottom, 20px) + 20px); }
+    #grenades-num { font-size: 18px; }
+    #kills { top: 130px; right: 16px; font-size: 11px; }
+    #player-info { top: 140px; left: 16px; font-size: 10px; }
+    #enemy-health-bar { width: 150px; }
+    #reload-indicator { bottom: calc(env(safe-area-inset-bottom, 20px) + 120px); font-size: 11px; }
+    #game-timer { font-size: 14px !important; padding: 6px 14px !important; }
+    #overlay h1 { font-size: 28px; letter-spacing: 4px; }
+  }
+
+  /* Ultra-wide landscape on small device */
+  @media (max-height: 500px) and (orientation: landscape) {
+    #health-bar { top: 10px; left: 20px; }
+    #ammo { top: 10px; right: 20px; }
+    #bullets { top: 50px; left: 20px; }
+    #grenades { bottom: calc(env(safe-area-inset-bottom, 10px) + 20px); }
+    #weapon { top: 80px; left: 20px; }
+    #reload-indicator { bottom: calc(env(safe-area-inset-bottom, 10px) + 80px); }
+  }
+
+  /* General landscape adjustments */
+  @media (orientation: landscape) and (max-height: 600px) {
+    #health-bar { top: 10px; left: 20px; }
+    #health-track { width: 120px; }
+    #health-num { font-size: 18px; }
+    #ammo { top: 10px; right: 20px; }
+    #ammo-num { font-size: 28px; }
+    #bullets { top: 50px; left: 20px; }
+    #bullets-num { font-size: 24px; }
+    #weapon { top: 90px; left: 20px; text-align: left; }
+    #weapon-name { font-size: 11px; }
+    #grenades { bottom: calc(env(safe-area-inset-bottom, 10px) + 20px); }
+    #kills { top: 50px; right: 20px; font-size: 12px; }
+    #player-info { top: 90px; right: 20px; font-size: 11px; text-align: right; }
+    #enemy-health-bar { width: 180px; top: 15px; }
+    #reload-indicator { bottom: calc(env(safe-area-inset-bottom, 10px) + 80px); font-size: 12px; }
+    #game-timer { font-size: 13px !important; padding: 4px 12px !important; }
+  }
+
+  /* Force landscape layout */
+  @media (orientation: landscape) {
+    body { width: 100vw; height: 100vh; }
+    canvas { width: 100vw !important; height: 100vh !important; }
+  }
+
+  /* ═══════════════════════════════════════════════════════════════
+     MOBILE FULLSCREEN - Canvas fills entire viewport with HUD visible
+     Only for mobile/tablet devices in landscape
+     ═══════════════════════════════════════════════════════════════ */
+  @media (orientation: landscape) and (max-width: 1024px), (orientation: landscape) and (pointer: coarse) {
+    /* Ensure fullscreen coverage */
+    html, body {
+      width: 100vw;
+      height: 100vh;
+      position: fixed;
+      top: 0;
+      left: 0;
+      margin: 0;
+      padding: 0;
+    }
+
+    canvas {
+      width: 100vw !important;
+      height: 100vh !important;
+      position: fixed;
+      top: 0;
+      left: 0;
+    }
+
+    /* HUD stays on top - fully visible */
+    #hud {
+      width: 100vw;
+      height: 100vh;
+      z-index: 30;
+    }
+
+    /* Mobile controls fully responsive */
+    #mobile-controls {
+      width: 100vw;
+      height: 100vh;
+      z-index: 50;
+    }
+
+    /* Overlay centering */
+    #overlay {
+      width: 100vw;
+      height: 100vh;
+      z-index: 200;
+    }
+
+    /* Game timer visible */
+    #game-timer {
+      z-index: 40 !important;
+    }
+
+    /* Damage flash between canvas and HUD */
+    #damage-flash {
+      z-index: 35;
+    }
+
+    #landscape-hint {
+      width: 100vw;
+      height: 100vh;
+      z-index: 200;
+    }
+  }
+
+</style>
+</head>
+<body>
+
+<!-- Landscape hint (portrait on very small screen) -->
+<div id="landscape-hint">
+  <div class="rotate-icon">📱</div>
+  <p>PUTAR PERANGKAT<br>KE MODE LANDSCAPE</p>
+</div>
+
+<div id="game-timer" style="
+  position: fixed;
+  top: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(0, 0, 0, 0.8);
+  color: #0ff;
+  padding: 8px 20px;
+  font-size: 18px;
+  font-weight: bold;
+  border: 2px solid #0ff;
+  border-radius: 8px;
+  z-index: 100;
+  text-align: center;
+">⏱️ Waktu: 5:00</div>
+
+<div id="hud">
+  <div id="crosshair"></div>
+  <div id="health-bar">
+    <div id="health-label">HEALTH</div>
+    <div id="health-track"><div id="health-fill"></div></div>
+    <div id="health-num">100/100</div>
+  </div>
+  <div id="bullets">
+    <div id="bullets-num">30</div>
+    <div id="bullets-label">BULLETS</div>
+  </div>
+  <div id="ammo">
+    <div id="ammo-num">30</div>
+    <div id="ammo-label">AMMO</div>
+  </div>
+  <div id="weapon">
+    <div id="weapon-name">WEAPON 1</div>
+  </div>
+  <div id="kills">KILLS: 0</div>
+  <div id="grenades">
+    <div id="grenades-num">3</div>
+    <div id="grenades-label">GRENADES</div>
+  </div>
+  <div id="player-info">
+    <div id="player-username">Player: ---</div>
+    <div id="enemies-count" style="color: #ff6644;">Enemies: waiting...</div>
+  </div>
+  <div id="enemy-health-bar">
+    <div id="enemy-health-label">TARGET HEALTH</div>
+    <div id="enemy-health-track"><div id="enemy-health-fill"></div></div>
+    <div id="target-name" style="font-size: 10px; color: #0ff; margin-top: 4px;">---</div>
+  </div>
+  <div id="reload-indicator">RELOADING...</div>
+</div>
+<div id="damage-flash"></div>
+
+<!-- =====================================================================
+     MOBILE CONTROLS
+     ===================================================================== -->
+<div id="mobile-controls">
+  <!-- Virtual joystick (left) -->
+  <div id="joystick-zone">
+    <div id="joystick-base"></div>
+    <div id="joystick-knob"></div>
+  </div>
+
+  <!-- Look / camera swipe zone (right area) -->
+  <div id="look-zone"></div>
+
+  <!-- Action buttons (right bottom) -->
+  <div id="action-buttons">
+    <div style="display:flex; gap:12px; align-items:center;">
+      <button class="mobile-btn" id="btn-switch">
+        <i class="fas fa-sync-alt"></i>
+        <span class="btn-label">SENJATA</span>
+      </button>
+      <button class="mobile-btn" id="btn-grenade">
+        <i class="fas fa-bomb"></i>
+        <span class="btn-label">GRANAT</span>
+      </button>
+      <button class="mobile-btn" id="btn-jump">
+        <i class="fas fa-arrow-up"></i>
+        <span class="btn-label">LOMPAT</span>
+      </button>
+    </div>
+    <div style="display:flex; justify-content:flex-end;">
+      <button class="mobile-btn" id="btn-shoot">
+        <i class="fas fa-crosshairs"></i>
+        <span class="btn-label">TEMBAK</span>
+      </button>
+    </div>
+  </div>
+</div>
+
+<div id="overlay">
+  <h1>MULTIPLAYER FPS</h1>
+  <div id="lobby">
+    <p id="status-msg" style="color: #0ff;">CONNECTING...</p>
+  </div>
+</div>
+
+<!-- AUDIO -->
+<audio id="shotSound"           src="shot.mp3"                        preload="auto"></audio>
+<audio id="turboSound"          src="50.mp3"                          preload="auto"></audio>
+<audio id="gameStartSound"      src="pb-l115a1.mp3"                   preload="auto"></audio>
+<audio id="headshotSound"       src="headshot-pb.mp3"                 preload="auto"></audio>
+<audio id="chainHeadshotSound"  src="chain-headshot-point-blank.mp3"  preload="auto"></audio>
+<audio id="niceShotSound"       src="nice-shoot.mp3"                  preload="auto"></audio>
+<audio id="grenadeExplosionSound" src="pb-l115a1.mp3"                 preload="auto"></audio>
+
+<div id="audio-hint" style="position:fixed; bottom:20px; left:50%; transform:translateX(-50%); background:rgba(0,0,0,0.75); color:#0ff; padding:10px 16px; border:1px solid #0ff; border-radius:8px; z-index:110; font-size:12px; font-family:'Courier New',monospace;">Klik atau tekan tombol apapun untuk mengaktifkan suara.</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+<script src="collision.js"></script>
+<script>
+// =====================================================================
+//  LANDSCAPE HINT — tampilkan saat portrait di perangkat kecil
+// =====================================================================
+function checkOrientation() {
+  const hint = document.getElementById('landscape-hint');
+  const isMobile = /Android|iPhone|iPad|webOS|BlackBerry|IEMobile/i.test(navigator.userAgent) || window.innerWidth < 900;
+  const isPortrait = window.innerHeight > window.innerWidth;
+  
+  // Show hint only on small mobile devices in portrait
+  if (isMobile && isPortrait && window.innerWidth < 600) {
+    hint.style.display = 'flex';
+    document.body.style.overflow = 'hidden';
+  } else {
+    hint.style.display = 'none';
+    document.body.style.overflow = 'hidden';
+  }
+  
+  // Force resize renderer to fit viewport
+  if (renderer) {
+    const width = window.innerWidth;
+    const height = window.innerHeight;
+    renderer.setSize(width, height);
+    if (camera) {
+      camera.aspect = width / height;
+      camera.updateProjectionMatrix();
+    }
+  }
+  
+  // Debug log untuk mobile views
+  if (isMobile) {
+    console.log(`Mobile view: ${window.innerWidth}x${window.innerHeight}, Portrait: ${isPortrait}`);
+  }
+}
+
+window.addEventListener('orientationchange', () => setTimeout(checkOrientation, 200));
+window.addEventListener('resize', checkOrientation);
+window.addEventListener('load', checkOrientation);
+// Removed checkOrientation() call here, moved to after renderer init
+
+// =====================================================================
+//  SOCKET
+// =====================================================================
+const socket = io();
+const game = { collisionSystem: new BulletCollisionSystem() };
+let myPlayerId     = null;
+let audioUnlocked  = false;
+
+function unlockAudio() {
+  if (audioUnlocked) return;
+  audioUnlocked = true;
+  const sounds = ['shotSound','turboSound','gameStartSound','headshotSound','chainHeadshotSound','niceShotSound','grenadeExplosionSound'];
+  sounds.forEach(id => {
+    const s = document.getElementById(id);
+    if (!s) return;
+    s.volume = 0.8;
+    s.play().then(() => s.pause()).catch(() => {});
+  });
+  const hint = document.getElementById('audio-hint');
+  if (hint) hint.style.display = 'none';
+}
+
+document.addEventListener('mousedown', unlockAudio, { once: true });
+document.addEventListener('keydown', unlockAudio, { once: true });
+document.addEventListener('touchstart', unlockAudio, { once: true });
+
+function playSound(id, volume = 0.8) {
+  if (!audioUnlocked) return;
+  const s = document.getElementById(id);
+  if (!s) return;
+  s.volume = volume;
+  s.currentTime = 0;
+  s.play().catch(() => {});
+}
+
+let remotePlayerId = null;
+let gameId         = null;
+let myUsername     = null;
+let gameStarted    = false;
+let isPlayer1      = false;
+let registeredEmail = null;
+let gameStartTriggered = false;
+
+// =====================================================================
+//  THREE.JS GLOBALS
+// =====================================================================
+let scene, camera, renderer;
+let physicsInterval    = null;
+let serverTickInterval = null;
+let lastPhysicsTime    = performance.now();
+
+const PLAYER_EYE_HEIGHT = 1.7;
+const PLAYER_GROUND_Y   = 1.7;
+const ENEMY_GROUND_Y    = 0.0;
+
+// =====================================================================
+//  PLAYER STATE
+// =====================================================================
+let player = {
+  pos: new THREE.Vector3(0, PLAYER_GROUND_Y, 0),
+  hp: 100, maxHp: 100,
+  ammo: 300, maxAmmo: 300,
+  ammoReserve: 1200, maxReserve: 1200,
+  magazines: 5, maxMagazines: 5,
+  grenades: 3, maxGrenades: 3,
+  weaponIndex: 0,
+  weaponAmmo: [300, 10000, 50000],
+  weaponMaxAmmo: [300, 10000, 50000],
+  weaponNames: ['Rifle', 'Heavy', 'Turbo'],
+  weaponFireRate: [10, 1000 / 60, 1000],
+  alive: true, kills: 0, reloading: false,
+  isMoving: false,
+  velocityY: 0,
+  isJumping: false,
+  isGrounded: true,
+  consecutiveHeadshots: 0,
+  lastHeadshotTime: 0
+};
+
+// =====================================================================
+//  REMOTE ENEMY STATE
+// =====================================================================
+let remoteEnemies     = {};
+let remotePlayerNames = {};
+let closestEnemy      = null;
+
+// =====================================================================
+//  FPS GUN
+// =====================================================================
+let fpsGunGroup  = null;
+let fpsGunRecoilT = 0;
+
+// =====================================================================
+//  INPUT — keyboard
+// =====================================================================
+const keys = {};
+let yaw = 0, pitch = 0;
+let locked = false;
+
+// =====================================================================
+//  MOBILE INPUT STATE
+// =====================================================================
+const mobileInput = {
+  joystickActive: false,
+  joystickId: null,
+  joystickOrigin: { x: 0, y: 0 },
+  joystickDelta: { x: 0, y: 0 },
+  lookActive: false,
+  lookId: null,
+  lookLast: { x: 0, y: 0 },
+  shootHeld: false,
+  isMobile: false
+};
+
+// Detect mobile / touch device
+mobileInput.isMobile = ('ontouchstart' in window) || navigator.maxTouchPoints > 0 || window.innerWidth < 900;
+
+// =====================================================================
+//  SEEDED RANDOM GENERATOR - untuk deterministic random map
+// =====================================================================
+class SeededRandom {
+  constructor(seed) {
+    this.seed = seed;
+  }
+  
+  next() {
+    this.seed = (this.seed * 9301 + 49297) % 233280;
+    return this.seed / 233280;
+  }
+  
+  nextInt(min, max) {
+    return Math.floor(this.next() * (max - min + 1)) + min;
+  }
+  
+  nextBool(probability = 0.5) {
+    return this.next() < probability;
+  }
+}
+
+// =====================================================================
+//  MAP DATA
+// =====================================================================
+let mapData = null;
+let mapSeed = null;
+
+// =====================================================================
+//  WORLD
+// =====================================================================
+const walls      = [];
+const BOUNDARY   = 48;
+const bullets    = [];
+const enemyBullets = [];
+const grenades   = [];
+const explosionShrapnels = [];
+const grenadeGeo = new THREE.SphereGeometry(0.1, 8, 8);
+const grenadeMat = new THREE.MeshBasicMaterial({ color: 0x444444 });
+const bulletGeo  = new THREE.SphereGeometry(0.04, 6, 6);
+const bulletMat  = new THREE.MeshBasicMaterial({ color: 0xffee44 });
+const eBulletMat = new THREE.MeshBasicMaterial({ color: 0xff6644 });
+
+// =====================================================================
+//  IMPROVED BULLET-WALL COLLISION USING RAY CASTING
+//  Fixes: peluru menembus tembok
+// =====================================================================
+function raycastWalls(origin, destination) {
+  const dir = destination.clone().sub(origin);
+  const dist = dir.length();
+  if (dist < 0.001) return false;
+  dir.normalize();
+  const ray = new THREE.Ray(origin, dir);
+  const box = new THREE.Box3();
+
+  for (const w of walls) {
+    box.set(
+      new THREE.Vector3(w.pos.x - w.halfSize.x, w.pos.y - w.halfSize.y, w.pos.z - w.halfSize.z),
+      new THREE.Vector3(w.pos.x + w.halfSize.x, w.pos.y + w.halfSize.y, w.pos.z + w.halfSize.z)
+    );
+    const hit = ray.intersectBox(box, new THREE.Vector3());
+    if (hit) {
+      const hitDist = origin.distanceTo(hit);
+      if (hitDist < dist + 0.1) return true;
+    }
+  }
+  return false;
+}
+
+// =====================================================================
+//  SOCKET EVENTS
+// =====================================================================
+socket.on('mapData', (data) => {
+  console.log('[MAP] Received map data from server');
+  mapData = data.boxes;
+  mapSeed = data.seed;
+});
+
+socket.on('playerJoined', (data) => {
+  if (!myPlayerId) {
+    myPlayerId = data.yourId;
+    const myData = data.players[myPlayerId];
+    if (myData && myData.position) {
+      player.pos.set(myData.position.x, PLAYER_GROUND_Y, myData.position.z);
+    }
+  }
+
+  // Rebuild world with new map data if available
+  if (mapData) {
+    walls.length = 0;
+    const wallsToRemove = [];
+    scene.traverse(mesh => {
+      if (mesh.userData && mesh.userData.isWall) wallsToRemove.push(mesh);
+    });
+    wallsToRemove.forEach(m => scene.remove(m));
+    buildWorld(mapData);
+    console.log('[GAME] World rebuilt with received map data');
+  }
+
+  for (const id in remoteEnemies) {
+    if (remoteEnemies[id].body) scene.remove(remoteEnemies[id].body);
+  }
+  remoteEnemies     = {};
+  remotePlayerNames = {};
+
+  for (const id in data.players) {
+    if (id === myPlayerId) continue;
+    remotePlayerNames[id] = data.players[id].username;
+    if (scene) {
+      const p = data.players[id].position;
+      if (p) {
+        const spawnPos = new THREE.Vector3(p.x, ENEMY_GROUND_Y, p.z);
+        remoteEnemies[id] = createEnemyCharacter(spawnPos);
+        remoteEnemies[id].hp    = data.players[id].hp;
+        remoteEnemies[id].alive = data.players[id].alive;
+      }
+    }
+  }
+
+  const enemyCount = Object.keys(remoteEnemies).length;
+  document.getElementById('enemies-count').textContent = `Enemies: ${enemyCount}/${Object.keys(data.players).length - 1}`;
+
+  if (Object.keys(data.players).length >= 2) {
+    if (!gameStartTriggered) {
+      if (!data.gameStarted) {
+        gameStartTriggered = true;
+        startGameAfterDelay();
+      } else {
+        gameStartTriggered = true;
+        startGameDirectly();
+      }
+    }
+  }
+});
+
+socket.on('playerUpdated', (data) => {
+  const enemy = remoteEnemies[data.playerId];
+  if (!enemy) return;
+
+  const px = data.position.x;
+  const pz = data.position.z;
+  const prevX = enemy.pos.x, prevZ = enemy.pos.z;
+  const moved  = Math.abs(px - prevX) > 0.001 || Math.abs(pz - prevZ) > 0.001;
+
+  let py = ENEMY_GROUND_Y;
+  if (data.isJumping && data.position.y > 1.7) {
+    py = data.position.y - 1.7;
+  }
+
+  enemy.pos.set(px, py, pz);
+  enemy.body.position.set(px, py, pz);
+  enemy.body.rotation.y = data.rotation.y + Math.PI;
+  enemy.hp        = data.hp;
+  enemy.alive     = data.alive;
+  enemy.isMoving  = moved;
+  enemy.isJumping = data.isJumping || false;
+  enemy.body.visible = enemy.alive;
+});
+
+socket.on('bulletFired', (data) => {
+  if (data.weaponIdx === 2) {
+    playSound('turboSound', 0.7);
+  } else {
+    playSound('shotSound', 0.7);
+  }
+
+  const enemy = remoteEnemies[data.playerId];
+  if (!enemy) return;
+
+  enemy.gunRecoilT = 1.0;
+
+  const dir = new THREE.Vector3(data.direction.x, data.direction.y, data.direction.z);
+  const bul = new THREE.Mesh(bulletGeo, eBulletMat);
+  bul.position.set(data.startPos.x, data.startPos.y, data.startPos.z);
+  bul.userData = { dir: dir.clone(), life: 1.5 };
+  scene.add(bul);
+  enemyBullets.push(bul);
+});
+
+socket.on('grenadeThrown', (data) => {
+  const grenade = new THREE.Mesh(grenadeGeo, grenadeMat);
+  grenade.position.set(data.startPos.x, data.startPos.y, data.startPos.z);
+  grenade.userData = {
+    velocity: new THREE.Vector3(data.velocity.x, data.velocity.y, data.velocity.z),
+    life: 3.0,
+    exploded: false,
+    ownerId: data.ownerId || data.playerId
+  };
+  scene.add(grenade);
+  grenades.push(grenade);
+});
+
+socket.on('grenadeExploded', (data) => {
+  let found = false;
+  for (let i = 0; i < grenades.length; i++) {
+    const g = grenades[i];
+    if (g.position.distanceTo(new THREE.Vector3(data.pos.x, data.pos.y, data.pos.z)) < 0.2) {
+      explodeGrenade(g, false);
+      found = true;
+      break;
+    }
+  }
+  if (!found) {
+    createExplosionEffect(new THREE.Vector3(data.pos.x, data.pos.y, data.pos.z));
+  }
+
+  // CLIENT-SIDE: Apply grenade damage to nearby enemies immediately (visual feedback)
+  // This ensures enemies die immediately without waiting for server playerHit/playerDied events
+  const explosionPos = new THREE.Vector3(data.pos.x, data.pos.y, data.pos.z);
+  const explosionRadius = 50;
+  const lethalRadius = 20;
+
+  for (const enemyId in remoteEnemies) {
+    const enemy = remoteEnemies[enemyId];
+    if (!enemy || !enemy.alive) continue;
+
+    const enemyPos = new THREE.Vector3(enemy.pos.x, enemy.pos.y + 0.9, enemy.pos.z);
+    const dist = explosionPos.distanceTo(enemyPos);
+
+    if (dist <= explosionRadius) {
+      // Calculate damage EXACTLY like server (untuk consistency)
+      let damage = dist <= lethalRadius ? 100 : Math.max(25, Math.round(100 * (1 - (dist - lethalRadius) / (explosionRadius - lethalRadius))));
+      
+      // Mark that we've applied grenade damage so playerHit doesn't double it
+      if (!enemy.lastGrenadeExplosion || data.pos.x !== enemy.lastGrenadeExplosion.x || data.pos.z !== enemy.lastGrenadeExplosion.z) {
+        enemy.lastGrenadeExplosion = { x: data.pos.x, z: data.pos.z, damage };
+        
+        // Apply damage immediately
+        enemy.hp = Math.max(0, enemy.hp - damage);
+        console.log(`[GRENADE DMG LOCAL] Enemy ${enemyId}: -${damage} HP, now ${enemy.hp}/100`);
+        
+        // If HP reaches 0, mark as dead immediately
+        if (enemy.hp <= 0 && enemy.alive) {
+          enemy.alive = false;
+          enemy.body.visible = false;
+          console.log(`[GRENADE KILL LOCAL] Enemy ${enemyId} killed by grenade (distance: ${dist.toFixed(1)}m)`);
+          
+          // Notify if we threw the grenade
+          if (data.ownerId === myPlayerId) {
+            player.kills++;
+            const killedName = remotePlayerNames[enemyId] || 'An enemy';
+            showDeathNotification(`✨ Killed ${killedName}! (Total: ${player.kills} kills)`);
+          }
+          updateHUD();
+        }
+      }
+    }
+  }
+});
+
+socket.on('playerHit', (data) => {
+  // Handle local player hit
+  if (data.playerId === myPlayerId) {
+    if (data.damage >= 100) {
+      player.hp = 0;
+    } else {
+      player.hp = Math.max(0, player.hp - (data.damage || 25));
+    }
+    flashDamage();
+    updateHUD();
+  }
+  // Handle remote enemy hit
+  else if (remoteEnemies[data.playerId]) {
+    const enemy = remoteEnemies[data.playerId];
+    
+    // Skip if enemy already dead from grenade explosion (local client-side damage)
+    if (!enemy.alive && data.isGrenade) {
+      console.log(`[GRENADE DMG SKIP] Enemy ${data.playerId} already dead, skipping duplicate damage`);
+      return;
+    }
+    
+    const dmg = data.damage || 25;
+    if (dmg >= 100) {
+      enemy.hp = 0;
+    } else {
+      enemy.hp = Math.max(0, enemy.hp - dmg);
+    }
+    
+    console.log(`[HIT] Enemy ${data.playerId}: -${dmg} HP (isGrenade: ${data.isGrenade}), now ${enemy.hp}/100`);
+    
+    // Check if enemy should be dead
+    if (enemy.hp <= 0 && enemy.alive) {
+      console.log(`[DAMAGE CHECK] Enemy ${data.playerId} HP reached 0 from damage: ${dmg}`);
+      // Don't set alive=false here - let playerDied event handle full death logic
+    }
+  }
+});
+
+socket.on('playerDied', (data) => {
+  console.log(`[PLAYER DIED EVENT] ${data.playerId}, shooter: ${data.shooterId}`);
+  
+  if (data.playerId === myPlayerId) {
+    if (player.alive) {  // Only process if not already dead
+      player.alive = false;
+      const killerName = remotePlayerNames[data.shooterId] || 'An enemy';
+      showDeathNotification(`💀 Dibunuh oleh ${killerName}! Respawning...`);
+      setTimeout(() => respawnPlayer(), 2000);
+    }
+  } else if (remoteEnemies[data.playerId]) {
+    const enemy = remoteEnemies[data.playerId];
+    if (enemy.alive) {  // Only process if not already dead (grenade might have killed locally)
+      enemy.alive = false;
+      enemy.body.visible = false;
+      
+      // Update kill count only if this player made the kill AND we haven't counted it yet
+      if (data.shooterId === myPlayerId) {
+        player.kills++;
+        const killedName = remotePlayerNames[data.playerId] || 'An enemy';
+        showDeathNotification(`✨ Killed ${killedName}! (Total: ${player.kills} kills)`);
+      }
+      updateHUD();
+      
+      console.log(`[ENEMY DEATH] ${remotePlayerNames[data.playerId] || 'Unknown'} died from ${data.shooterId}`);
+    }
+  }
+});
+
+function showDeathNotification(msg) {
+  const deathEl = document.createElement('div');
+  deathEl.style.cssText = `
+    position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    background: rgba(0,0,0,0.85); color: white; padding: 16px 36px;
+    font-size: 22px; font-weight: bold; border-radius: 10px;
+    border: 1px solid rgba(255,255,255,0.3); pointer-events: none;
+    z-index: 1000; text-align: center; font-family: 'Courier New', monospace;
+  `;
+  deathEl.textContent = msg;
+  document.body.appendChild(deathEl);
+  setTimeout(() => { if (deathEl.parentNode) deathEl.parentNode.removeChild(deathEl); }, 2000);
+}
+
+function respawnPlayer() {
+  socket.emit('requestRespawn', { playerId: myPlayerId });
+}
+
+socket.on('respawnPosition', (data) => {
+  player.pos.set(data.position.x, PLAYER_GROUND_Y, data.position.z);
+  player.hp = 100;
+  player.alive = true;
+  player.velocityY = 0;
+  player.isJumping = false;
+  player.isGrounded = true;
+  updateHUD();
+});
+
+socket.on('playerLeft', (data) => {
+  const name = remotePlayerNames[data.playerId] || 'An enemy';
+  if (remoteEnemies[data.playerId]) {
+    scene.remove(remoteEnemies[data.playerId].body);
+    delete remoteEnemies[data.playerId];
+    delete remotePlayerNames[data.playerId];
+  }
+  showStatusMsg(`${name} disconnected!`);
+});
+
+socket.on('gameFull', () => showStatusMsg('Game is full! Try a different game ID.'));
+
+socket.on('gameStarted', (data) => {
+  if (!gameStarted) {
+    gameStartTriggered = true;
+    startGameDirectly();
+  }
+});
+
+socket.on('gameTimer', (data) => {
+  const mins = Math.floor(data.remainingSeconds / 60);
+  const secs = data.remainingSeconds % 60;
+  const timeStr = `${mins}:${secs.toString().padStart(2, '0')}`;
+  const timerEl = document.getElementById('game-timer');
+  if (timerEl) timerEl.textContent = `⏱️ Waktu: ${timeStr}`;
+});
+
+socket.on('gameEnded', (data) => {
+  clearInterval(physicsInterval);
+  clearInterval(serverTickInterval);
+  gameStarted = false;
+  
+  // Exit fullscreen when game ends
+  exitMobileFullscreen();
+
+  const overlay = document.getElementById('overlay');
+  overlay.classList.remove('hidden');
+
+  const myRank = data.rankings.findIndex(r => r.username === myUsername);
+  const isChampion = myRank === 0;
+  const isRunnerUp = myRank === 1;
+  const placeColor = isChampion ? 'gold' : (isRunnerUp ? 'silver' : '#0ff');
+  const placeLabel = isChampion ? '🏆 CHAMPION!' : isRunnerUp ? `🥈 RUNNER UP!` : `#${myRank + 1}`;
+
+  overlay.innerHTML = `
+    <div id="end-screen">
+      <h2 style="color:${placeColor}; font-size:40px; letter-spacing:4px;">${placeLabel}</h2>
+      <p style="color:#aaa; margin-bottom:8px;">Final Rankings</p>
+      <table style="color:#0ff; border-collapse:collapse; margin:0 auto; font-size:13px;">
+        <tr>
+          <th style="padding:6px 12px; border-bottom:1px solid #0ff; text-align:left">Rank</th>
+          <th style="padding:6px 12px; border-bottom:1px solid #0ff; text-align:left">Player</th>
+          <th style="padding:6px 12px; border-bottom:1px solid #0ff; text-align:right">Kills</th>
+        </tr>
+        ${data.rankings.map((r, i) => `
+          <tr style="color:${r.username === myUsername ? 'lime' : (i < 2 ? 'gold' : '#0ff')}">
+            <td style="padding:4px 12px">#${i + 1}</td>
+            <td style="padding:4px 12px">${r.username}${r.username === myUsername ? ' ◄' : ''}</td>
+            <td style="padding:4px 12px; text-align:right">${r.kills}</td>
+          </tr>`).join('')}
+      </table>
+      <button onclick="window.location.href='/lobby'" style="margin-top:20px; padding:10px 20px; background:#0ff; color:#000; border:none; cursor:pointer; font-family:'Courier New',monospace;">🔙 BACK TO LOBBY</button>
+      <p style="font-size:12px; color:rgba(0,255,255,0.4); margin-top:12px;">Auto-redirecting to lobby in 10 seconds...</p>
+    </div>`;
+
+  if (window.isChallenge && data.rankings.length >= 1) {
+    const winner = data.rankings[0];
+    if (winner && winner.userId) {
+      socket.emit('challengeResult', { challengeId: window.challengeId, winnerUserId: winner.userId });
+    }
+  }
+
+  setTimeout(() => { window.location.href = '/lobby'; }, 10000);
+});
+
+function showStatusMsg(msg) {
+  const el = document.getElementById('status-msg');
+  if (el) el.textContent = msg;
+}
+
+// =====================================================================
+//  THREE.JS INIT
+// =====================================================================
+function initThreeJS() {
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x001122);
+  scene.fog = new THREE.Fog(0x001122, 40, 90);
+
+  camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.05, 200);
+
+  renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  document.body.appendChild(renderer.domElement);
+
+  // Now call checkOrientation since renderer is initialized
+  checkOrientation();
+
+  // Pointer lock (desktop)
+  document.addEventListener('pointerlockchange', () => {
+    locked = document.pointerLockElement === renderer.domElement;
+  });
+  renderer.domElement.addEventListener('click', () => {
+    if (!locked && gameStarted && !mobileInput.isMobile) {
+      renderer.domElement.requestPointerLock();
+    }
+  });
+
+  scene.add(new THREE.AmbientLight(0x334466, 0.8));
+  const sun = new THREE.DirectionalLight(0xfff0cc, 1.2);
+  sun.position.set(20, 40, 15);
+  sun.castShadow = true;
+  sun.shadow.mapSize.width  = 2048;
+  sun.shadow.mapSize.height = 2048;
+  sun.shadow.camera.far    = 150;
+  sun.shadow.camera.left   = -70; sun.shadow.camera.right  = 70;
+  sun.shadow.camera.top    =  70; sun.shadow.camera.bottom = -70;
+  scene.add(sun);
+
+  const pl1 = new THREE.PointLight(0x0044ff, 1, 30);
+  pl1.position.set(-20, 5, -20);
+  scene.add(pl1);
+  const pl2 = new THREE.PointLight(0xff2200, 1, 30);
+  pl2.position.set(20, 5, 20);
+  scene.add(pl2);
+
+  const floorMat = new THREE.MeshLambertMaterial({ color: 0x1a2a3a });
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), floorMat);
+  floor.rotation.x = -Math.PI / 2;
+  floor.receiveShadow = true;
+  scene.add(floor);
+  scene.add(new THREE.GridHelper(200, 100, 0x0a1a2a, 0x0d1d2d));
+
+  const sv = [];
+  for (let i = 0; i < 3000; i++) {
+    sv.push((Math.random()-0.5)*500, Math.random()*100+10, (Math.random()-0.5)*500);
+  }
+  const sg = new THREE.BufferGeometry();
+  sg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(sv), 3));
+  scene.add(new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffffff, size: 0.15 })));
+
+  buildWorld();
+  buildFPSGun();
+  setupMobileControls();
+
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    checkOrientation();
+  });
+}
+
+// =====================================================================
+//  WORLD GEOMETRY - DYNAMIC WITH SEEDED RANDOM OR PREDEFINED DATA
+// =====================================================================
+function buildWorld(mapDataFromServer = null) {
+  const wallMat   = new THREE.MeshLambertMaterial({ color: 0x2a3a4a });
+  const coverMat  = new THREE.MeshLambertMaterial({ color: 0x3a4a3a });
+  const crateMatA = new THREE.MeshLambertMaterial({ color: 0x5a4020 });
+  const crateMatB = new THREE.MeshLambertMaterial({ color: 0x4a5030 });
+
+  function addBox(mat, x, y, z, w, h, d) {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    mesh.position.set(x, y, z);
+    mesh.castShadow    = true;
+    mesh.receiveShadow = true;
+    mesh.userData = { isWall: true };
+    scene.add(mesh);
+    walls.push({
+      pos:      new THREE.Vector3(x, y, z),
+      halfSize: new THREE.Vector3(w / 2, h / 2, d / 2)
+    });
+    return mesh;
+  }
+
+  // BOUNDARY WALLS - always added
+  addBox(wallMat,  0,        10, -BOUNDARY, 100, 20, 2);
+  addBox(wallMat,  0,        10,  BOUNDARY, 100, 20, 2);
+  addBox(wallMat,  BOUNDARY, 10,  0,        2,  20, 100);
+  addBox(wallMat, -BOUNDARY, 10,  0,        2,  20, 100);
+
+  // CENTER COVER
+  addBox(coverMat,  0, 2, 0,   14, 4, 2.5);
+  addBox(coverMat,  6, 2, 4,   2.5, 4, 8);
+  addBox(coverMat, -6, 2, -4,  2.5, 4, 8);
+
+  // Check if we have server map data - if yes, use it; if no, generate random
+  if (mapDataFromServer && mapDataFromServer.length > 0) {
+    // Load from server data
+    console.log(`[MAP] Loading ${mapDataFromServer.length} boxes from server (seed: ${mapSeed})`);
+    for (const box of mapDataFromServer) {
+      const mat = box.type === 'cover' ? coverMat : (box.type === 'crateA' ? crateMatA : crateMatB);
+      addBox(mat, box.x, box.y, box.z, box.w, box.h, box.d);
+    }
+  } else {
+    // Generate random map using seed if available, else fallback to hardcoded
+    if (mapSeed) {
+      generateRandomMap(addBox, crateMatA, crateMatB);
+    } else {
+      // Fallback to hardcoded layout
+      console.log('[MAP] Using hardcoded layout (no seed)');
+      addBox(crateMatA,  8,  1,  18,   3, 2, 3);
+      addBox(crateMatA,  8,  3,  18,   3, 2, 3);
+      addBox(crateMatA, -8,  1,  22,   3, 2, 3);
+      addBox(crateMatB, -15, 1,  14,   4, 2, 2);
+      addBox(crateMatB,  15, 1,  14,   4, 2, 2);
+
+      addBox(crateMatA, -8,  1, -18,   3, 2, 3);
+      addBox(crateMatA, -8,  3, -18,   3, 2, 3);
+      addBox(crateMatA,  8,  1, -22,   3, 2, 3);
+      addBox(crateMatB,  15, 1, -14,   4, 2, 2);
+      addBox(crateMatB, -15, 1, -14,   4, 2, 2);
+
+      addBox(coverMat,  20, 3,  0,   3, 6, 3);
+      addBox(coverMat, -20, 3,  0,   3, 6, 3);
+      addBox(coverMat,  30, 2, -10,  3, 4, 3);
+      addBox(coverMat, -30, 2,  10,  3, 4, 3);
+    }
+  }
+}
+
+// =====================================================================
+//  RANDOM MAP GENERATOR - uses seeded random
+// =====================================================================
+function generateRandomMap(addBox, crateMatA, crateMatB) {
+  const rng = new SeededRandom(mapSeed);
+  console.log(`[MAP] Generating random map with seed ${mapSeed}...`);
+  
+  // Generate crate clusters in different areas
+  const zones = [
+    { minX: -40, maxX: -10, minZ:  10, maxZ:  35 },
+    { minX:  10, maxX:  40, minZ:  10, maxZ:  35 },
+    { minX: -40, maxX: -10, minZ: -35, maxZ: -10 },
+    { minX:  10, maxX:  40, minZ: -35, maxZ: -10 },
+  ];
+  
+  let boxCount = 0;
+  for (const zone of zones) {
+    const clusterCount = rng.nextInt(3, 5);
+    for (let i = 0; i < clusterCount; i++) {
+      const x = rng.nextInt(zone.minX, zone.maxX);
+      const z = rng.nextInt(zone.minZ, zone.maxZ);
+      const isDouble = rng.nextBool(0.4);
+      const mat = rng.nextBool(0.5) ? crateMatA : crateMatB;
+      
+      addBox(mat, x, 1, z, 3, 2, 3);
+      boxCount++;
+      
+      if (isDouble && boxCount < 25) {
+        addBox(mat, x, 3, z, 3, 2, 3);
+        boxCount++;
+      }
+    }
+  }
+  
+  console.log(`[MAP] Generated ${boxCount} random boxes`);
+}
+
+// =====================================================================
+//  ENEMY CHARACTER
+// =====================================================================
+function createEnemyCharacter(spawnPos) {
+  const group  = new THREE.Group();
+  const yellow = new THREE.MeshLambertMaterial({ color: 0xf0c020 });
+  const dark   = new THREE.MeshLambertMaterial({ color: 0x806010 });
+  const eyeM   = new THREE.MeshBasicMaterial({ color: 0x000000 });
+  const gunM   = new THREE.MeshLambertMaterial({ color: 0x222222 });
+  const gunBarM = new THREE.MeshLambertMaterial({ color: 0x111111 });
+
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.8, 0.4), yellow);
+  body.position.y = 0.8; body.castShadow = true;
+  group.add(body);
+
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.42), yellow);
+  head.position.y = 1.45; head.castShadow = true;
+  group.add(head);
+
+  const eg = new THREE.BoxGeometry(0.09, 0.07, 0.05);
+  const eL = new THREE.Mesh(eg, eyeM); eL.position.set(-0.12, 1.48, 0.22); group.add(eL);
+  const eR = new THREE.Mesh(eg, eyeM); eR.position.set( 0.12, 1.48, 0.22); group.add(eR);
+
+  const armG = new THREE.BoxGeometry(0.18, 0.55, 0.18);
+  const armL = new THREE.Mesh(armG, yellow); armL.castShadow = true;
+  const armR = new THREE.Mesh(armG, yellow); armR.castShadow = true;
+  const armLPivot = new THREE.Group(); armLPivot.position.set(-0.39, 1.1, 0); armLPivot.add(armL); armL.position.y = -0.27;
+  const armRPivot = new THREE.Group(); armRPivot.position.set( 0.39, 1.1, 0); armRPivot.add(armR); armR.position.y = -0.27;
+  group.add(armLPivot);
+  group.add(armRPivot);
+
+  const legG = new THREE.BoxGeometry(0.22, 0.6, 0.22);
+  const legL = new THREE.Mesh(legG, dark); legL.castShadow = true;
+  const legR = new THREE.Mesh(legG, dark); legR.castShadow = true;
+  const legLPivot = new THREE.Group(); legLPivot.position.set(-0.17, 0.4, 0); legLPivot.add(legL); legL.position.y = -0.3;
+  const legRPivot = new THREE.Group(); legRPivot.position.set( 0.17, 0.4, 0); legRPivot.add(legR); legR.position.y = -0.3;
+  group.add(legLPivot);
+  group.add(legRPivot);
+
+  const handR = new THREE.Group();
+  handR.position.set(0, -0.55, 0);
+  armRPivot.add(handR);
+
+  const gunGrp = new THREE.Group();
+  gunGrp.position.set(0.08, 0.15, 0.25);
+  gunGrp.rotation.x = -0.15;
+
+  const gBody = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.1, 0.38), gunM);
+  gunGrp.add(gBody);
+
+  const gBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.32, 8), gunBarM);
+  gBarrel.rotation.x = Math.PI / 2;
+  gBarrel.position.z = 0.22;
+  gunGrp.add(gBarrel);
+
+  const gStock = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.12, 0.08), gunM);
+  gStock.position.set(-0.015, -0.02, -0.22);
+  gunGrp.add(gStock);
+
+  const gHandle = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.14, 0.07), gunM);
+  gHandle.position.set(-0.02, -0.1, -0.04);
+  gunGrp.add(gHandle);
+
+  handR.add(gunGrp);
+  group.position.copy(spawnPos);
+  scene.add(group);
+
+  return {
+    body: group, armLPivot, armRPivot, legLPivot, legRPivot,
+    pos: spawnPos.clone(), hp: 100, alive: true, isMoving: false,
+    walkTime: 0, gunRecoilT: 0
+  };
+}
+
+// =====================================================================
+//  FPS GUN
+// =====================================================================
+function buildFPSGun() {
+  fpsGunGroup = new THREE.Group();
+
+  const gunM   = new THREE.MeshLambertMaterial({ color: 0x222222 });
+  const barrelM = new THREE.MeshLambertMaterial({ color: 0x111111 });
+  const gripM  = new THREE.MeshLambertMaterial({ color: 0x1a1a1a });
+  const accentM = new THREE.MeshLambertMaterial({ color: 0x444444 });
+
+  const gBody = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.1, 0.42), gunM);
+  fpsGunGroup.add(gBody);
+
+  const gBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.38, 8), barrelM);
+  gBarrel.rotation.x = Math.PI / 2;
+  gBarrel.position.set(0, 0.01, -0.26);
+  fpsGunGroup.add(gBarrel);
+
+  const gSlide = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.38), accentM);
+  gSlide.position.set(0, 0.07, -0.02);
+  fpsGunGroup.add(gSlide);
+
+  const gGrip = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.18, 0.07), gripM);
+  gGrip.position.set(-0.008, -0.14, -0.06);
+  gGrip.rotation.x = 0.15;
+  fpsGunGroup.add(gGrip);
+
+  const tg = new THREE.Mesh(new THREE.TorusGeometry(0.025, 0.008, 6, 10, Math.PI), gunM);
+  tg.position.set(0, -0.05, -0.02);
+  tg.rotation.x = Math.PI / 2;
+  fpsGunGroup.add(tg);
+
+  const muzzleLight = new THREE.PointLight(0xff6600, 0, 8);
+  muzzleLight.position.set(0, 0, -0.48);
+  fpsGunGroup.add(muzzleLight);
+  fpsGunGroup.userData.muzzleLight = muzzleLight;
+
+  fpsGunGroup.position.set(0.22, -0.18, -0.38);
+  fpsGunGroup.rotation.y = 0.04;
+
+  camera.add(fpsGunGroup);
+  scene.add(camera);
+}
+
+// =====================================================================
+//  MOBILE CONTROLS SETUP
+// =====================================================================
+function setupMobileControls() {
+  if (!mobileInput.isMobile) return;
+
+  const joystickZone = document.getElementById('joystick-zone');
+  const joystickKnob = document.getElementById('joystick-knob');
+  const lookZone     = document.getElementById('look-zone');
+  const JOYSTICK_RADIUS = 55;
+
+  // Joystick touch handlers
+  joystickZone.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    unlockAudio();
+    if (mobileInput.joystickActive) return;
+    const touch = e.changedTouches[0];
+    const rect = joystickZone.getBoundingClientRect();
+    mobileInput.joystickActive = true;
+    mobileInput.joystickId     = touch.identifier;
+    mobileInput.joystickOrigin = {
+      x: touch.clientX - rect.left,
+      y: touch.clientY - rect.top
+    };
+  }, { passive: false });
+
+  joystickZone.addEventListener('touchmove', (e) => {
+    e.preventDefault();
+    for (let t of e.changedTouches) {
+      if (t.identifier !== mobileInput.joystickId) continue;
+      const rect = joystickZone.getBoundingClientRect();
+      const dx = (t.clientX - rect.left) - mobileInput.joystickOrigin.x;
+      const dy = (t.clientY - rect.top)  - mobileInput.joystickOrigin.y;
+      const len = Math.sqrt(dx*dx + dy*dy);
+      const clamped = Math.min(len, JOYSTICK_RADIUS);
+      const angle = Math.atan2(dy, dx);
+      const cx = Math.cos(angle) * clamped;
+      const cy = Math.sin(angle) * clamped;
+
+      mobileInput.joystickDelta = { x: cx / JOYSTICK_RADIUS, y: cy / JOYSTICK_RADIUS };
+
+      // Move knob visually
+      joystickKnob.style.transform = `translate(calc(-50% + ${cx}px), calc(-50% + ${cy}px))`;
+    }
+  }, { passive: false });
+
+  function joystickEnd(e) {
+    for (let t of e.changedTouches) {
+      if (t.identifier !== mobileInput.joystickId) continue;
+      mobileInput.joystickActive = false;
+      mobileInput.joystickId     = null;
+      mobileInput.joystickDelta  = { x: 0, y: 0 };
+      joystickKnob.style.transform = 'translate(-50%, -50%)';
+    }
+  }
+  joystickZone.addEventListener('touchend',    joystickEnd, { passive: false });
+  joystickZone.addEventListener('touchcancel', joystickEnd, { passive: false });
+
+  // Look / camera touch handlers (right zone)
+  lookZone.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    unlockAudio();
+    if (mobileInput.lookActive) return;
+    const touch = e.changedTouches[0];
+    mobileInput.lookActive = true;
+    mobileInput.lookId     = touch.identifier;
+    mobileInput.lookLast   = { x: touch.clientX, y: touch.clientY };
+  }, { passive: false });
+
+  lookZone.addEventListener('touchmove', (e) => {
+    e.preventDefault();
+    for (let t of e.changedTouches) {
+      if (t.identifier !== mobileInput.lookId) continue;
+      const dx = t.clientX - mobileInput.lookLast.x;
+      const dy = t.clientY - mobileInput.lookLast.y;
+      mobileInput.lookLast = { x: t.clientX, y: t.clientY };
+
+      const sensitivity = 0.003;
+      yaw   -= dx * sensitivity;
+      pitch -= dy * sensitivity;
+      pitch  = Math.max(-Math.PI / 2.2, Math.min(Math.PI / 2.2, pitch));
+    }
+  }, { passive: false });
+
+  function lookEnd(e) {
+    for (let t of e.changedTouches) {
+      if (t.identifier !== mobileInput.lookId) continue;
+      mobileInput.lookActive = false;
+      mobileInput.lookId     = null;
+    }
+  }
+  lookZone.addEventListener('touchend',    lookEnd, { passive: false });
+  lookZone.addEventListener('touchcancel', lookEnd, { passive: false });
+
+  // Action buttons
+  const btnShoot   = document.getElementById('btn-shoot');
+  const btnJump    = document.getElementById('btn-jump');
+  const btnGrenade = document.getElementById('btn-grenade');
+  const btnSwitch  = document.getElementById('btn-switch');
+
+  btnShoot.addEventListener('touchstart', (e) => {
+    e.preventDefault(); unlockAudio();
+    mobileInput.shootHeld = true;
+    mousePressed = true;
+  }, { passive: false });
+  btnShoot.addEventListener('touchend',    (e) => { e.preventDefault(); mobileInput.shootHeld = false; mousePressed = false; }, { passive: false });
+  btnShoot.addEventListener('touchcancel', (e) => { e.preventDefault(); mobileInput.shootHeld = false; mousePressed = false; }, { passive: false });
+
+  btnJump.addEventListener('touchstart', (e) => {
+    e.preventDefault(); unlockAudio();
+    if (gameStarted && player.isGrounded && player.alive) {
+      player.velocityY  = 9;
+      player.isJumping  = true;
+      player.isGrounded = false;
+    }
+  }, { passive: false });
+
+  btnGrenade.addEventListener('touchstart', (e) => {
+    e.preventDefault(); unlockAudio();
+    if (gameStarted && player.alive && player.grenades > 0) throwGrenade();
+  }, { passive: false });
+
+  btnSwitch.addEventListener('touchstart', (e) => {
+    e.preventDefault(); unlockAudio();
+    if (gameStarted && player.alive) switchWeapon();
+  }, { passive: false });
+}
+
+// =====================================================================
+//  REQUEST FULLSCREEN FOR MOBILE GAMEPLAY
+// =====================================================================
+function requestMobileFullscreen() {
+  const isMobile = /Android|iPhone|iPad|webOS|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) || window.innerWidth < 1024 || window.innerHeight < 768;
+  if (!isMobile) return; // Only fullscreen on mobile devices
+  
+  // Wait a bit for ui to stabilize
+  setTimeout(() => {
+    const elem = document.documentElement;
+    
+    // Try different fullscreen APIs with error handling
+    if (elem.requestFullscreen) {
+      elem.requestFullscreen().catch(err => console.warn('Fullscreen API not available:', err));
+    } else if (elem.webkitRequestFullscreen) {
+      elem.webkitRequestFullscreen();
+    } else if (elem.mozRequestFullScreen) {
+      elem.mozRequestFullScreen();
+    } else if (elem.msRequestFullscreen) {
+      elem.msRequestFullscreen();
+    } else {
+      console.warn('Fullscreen API not supported on this device');
+    }
+  }, 100);
+}
+
+// =====================================================================
+//  EXIT FULLSCREEN
+// =====================================================================
+function exitMobileFullscreen() {
+  if (document.fullscreenElement) {
+    if (document.exitFullscreen) {
+      document.exitFullscreen().catch(err => console.log('Exit fullscreen failed:', err));
+    } else if (document.webkitExitFullscreen) {
+      document.webkitExitFullscreen();
+    } else if (document.mozCancelFullScreen) {
+      document.mozCancelFullScreen();
+    } else if (document.msExitFullscreen) {
+      document.msExitFullscreen();
+    }
+  }
+}
+
+// =====================================================================
+//  GAME START
+// =====================================================================
+function startGameAfterDelay() {
+  showStatusMsg('Game found! Starting...');
+  setTimeout(() => {
+    if (gameStarted) return;
+    startGameDirectly();
+  }, 1500);
+}
+
+function startGameDirectly() {
+  if (gameStarted) return;
+  if (!scene) return;
+
+  document.getElementById('overlay').classList.add('hidden');
+  gameStarted = true;
+  
+  // Request fullscreen for mobile gameplay
+  requestMobileFullscreen();
+
+  playSound('gameStartSound', 0.8);
+  startLoops();
+}
+
+// =====================================================================
+//  KEYBOARD CONTROLS
+// =====================================================================
+document.addEventListener('keydown', e => { keys[e.code] = true; });
+document.addEventListener('keyup',   e => { keys[e.code] = false; });
+document.addEventListener('mousemove', e => {
+  if (!locked) return;
+  yaw   -= e.movementX * 0.002;
+  pitch -= e.movementY * 0.002;
+  pitch  = Math.max(-Math.PI / 2.2, Math.min(Math.PI / 2.2, pitch));
+});
+
+document.addEventListener('keydown', e => {
+  if (e.code === 'Space') {
+    e.preventDefault();
+    if (gameStarted && locked && player.isGrounded && player.alive) {
+      player.velocityY  = 9;
+      player.isJumping  = true;
+      player.isGrounded = false;
+    }
+  } else if (e.code === 'KeyG') {
+    e.preventDefault();
+    if (gameStarted && locked && player.alive && player.grenades > 0) throwGrenade();
+  } else if (e.code === 'KeyQ') {
+    e.preventDefault();
+    if (gameStarted && locked && player.alive) switchWeapon();
+  }
+});
+
+let mousePressed = false;
+document.addEventListener('mousedown', e => { if (e.button === 0) mousePressed = true; });
+document.addEventListener('mouseup',   e => { if (e.button === 0) mousePressed = false; });
+
+// =====================================================================
+//  LOOPS
+// =====================================================================
+function startLoops() {
+  lastPhysicsTime = performance.now();
+
+  let shootCooldown = 0;
+  physicsInterval = setInterval(() => {
+    const now = performance.now();
+    const dt  = Math.min((now - lastPhysicsTime) / 1000, 0.05);
+    lastPhysicsTime = now;
+    if (!gameStarted) return;
+    if (player.alive) updatePlayerPhysics(dt);
+    updateBullets(dt);
+    updateGrenades(dt);
+    updateExplosionShrapnels(dt);
+    animateEnemy(dt);
+    animateFPSGun(dt);
+
+    shootCooldown -= dt;
+    if (mousePressed && player.alive && shootCooldown <= 0) {
+      const idx = player.weaponIndex;
+      const hasAmmo = player.weaponAmmo[idx] > 0;
+      if (hasAmmo) {
+        shoot();
+        const rate = player.weaponFireRate[idx] || 10;
+        shootCooldown = 1.0 / rate;
+      } else if (idx === 0 && !player.reloading) {
+        autoReload();
+      }
+    }
+  }, 1000 / 60);
+
+  serverTickInterval = setInterval(() => {
+    if (!gameStarted) return;
+    socket.emit('updatePlayer', {
+      position: { x: player.pos.x, y: player.pos.y, z: player.pos.z },
+      rotation: { x: pitch, y: yaw },
+      ammo:     player.ammo,
+      hp:       player.hp,
+      alive:    player.alive,
+      isMoving: player.isMoving,
+      isJumping: player.isJumping
+    });
+  }, 50);
+
+  function renderFrame() {
+    requestAnimationFrame(renderFrame);
+    if (!renderer || !scene || !camera) return;
+    camera.rotation.order = 'YXZ';
+    camera.rotation.y = yaw;
+    camera.rotation.x = pitch;
+    camera.position.copy(player.pos);
+    renderer.render(scene, camera);
+  }
+  renderFrame();
+}
+
+// =====================================================================
+//  PLAYER PHYSICS — mobile joystick support
+// =====================================================================
+function updatePlayerPhysics(dt) {
+  const speed   = 8;
+  const gravity = 25;
+
+  if (!player.isGrounded) {
+    player.velocityY -= gravity * dt;
+    player.pos.y     += player.velocityY * dt;
+    if (player.pos.y <= PLAYER_GROUND_Y) {
+      player.pos.y      = PLAYER_GROUND_Y;
+      player.velocityY  = 0;
+      player.isGrounded = true;
+      player.isJumping  = false;
+    }
+  } else {
+    player.pos.y     = PLAYER_GROUND_Y;
+    player.velocityY = 0;
+  }
+
+  const forward = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+  const right   = new THREE.Vector3( Math.cos(yaw), 0, -Math.sin(yaw));
+  const move    = new THREE.Vector3();
+
+  // Keyboard
+  if (keys['KeyW'] || keys['ArrowUp'])    move.addScaledVector(forward,  1);
+  if (keys['KeyS'] || keys['ArrowDown'])  move.addScaledVector(forward, -1);
+  if (keys['KeyA'] || keys['ArrowLeft'])  move.addScaledVector(right,   -1);
+  if (keys['KeyD'] || keys['ArrowRight']) move.addScaledVector(right,    1);
+
+  // Mobile joystick — joystickDelta.x = strafe, joystickDelta.y = forward/back
+  if (mobileInput.joystickActive) {
+    const jx = mobileInput.joystickDelta.x;
+    const jy = mobileInput.joystickDelta.y;
+    move.addScaledVector(right,    jx);
+    move.addScaledVector(forward, -jy);
+  }
+
+  player.isMoving = move.length() > 0;
+  if (player.isMoving) move.normalize();
+
+  const newPos = player.pos.clone().addScaledVector(move, speed * dt);
+
+  if (!checkCollision(newPos)) {
+    player.pos.x = newPos.x;
+    player.pos.z = newPos.z;
+  } else {
+    const slideX = new THREE.Vector3(newPos.x, player.pos.y, player.pos.z);
+    if (!checkCollision(slideX)) {
+      player.pos.x = slideX.x;
+    } else {
+      const slideZ = new THREE.Vector3(player.pos.x, player.pos.y, newPos.z);
+      if (!checkCollision(slideZ)) player.pos.z = slideZ.z;
+    }
+  }
+
+  updateHUD();
+}
+
+// =====================================================================
+//  COLLISION
+// =====================================================================
+function checkCollision(pos) {
+  const r = 0.4;
+  for (const w of walls) {
+    const dx = Math.max(0, Math.abs(pos.x - w.pos.x) - w.halfSize.x);
+    const dz = Math.max(0, Math.abs(pos.z - w.pos.z) - w.halfSize.z);
+    if (dx * dx + dz * dz < r * r) return true;
+  }
+  return Math.abs(pos.x) > BOUNDARY - r || Math.abs(pos.z) > BOUNDARY - r;
+}
+
+// =====================================================================
+//  SHOOT — FIXED: peluru tidak bisa menembus tembok
+// =====================================================================
+function shoot() {
+  if (!player.alive) return;
+  const idx = player.weaponIndex;
+  if (player.reloading && idx === 0) return;
+  if (player.weaponAmmo[idx] <= 0) return;
+
+  player.weaponAmmo[idx] = Math.max(0, player.weaponAmmo[idx] - 1);
+  triggerMuzzleFlash();
+
+  if (idx === 2) {
+    playSound('turboSound', 0.75);
+  } else {
+    playSound('shotSound', 0.75);
+  }
+
+  // Gunakan camera direction - bullet trajectory sesuai crosshair di tengah
+  const dir = new THREE.Vector3(0, 0, -1);
+  dir.applyAxisAngle(new THREE.Vector3(1, 0, 0), pitch);
+  dir.applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+  dir.normalize();
+
+  // Posisi peluru dari camera position (player.pos sudah di mata pemain dalam FPS)
+  const gunPos = player.pos.clone();
+
+  let hitEnemy   = false;
+  let isHeadshot = false;
+
+  for (const id in remoteEnemies) {
+    const enemy = remoteEnemies[id];
+    if (!enemy || !enemy.alive) continue;
+
+    const enemyCenter = new THREE.Vector3(enemy.pos.x, enemy.pos.y + 0.9, enemy.pos.z);
+    const enemyHead   = new THREE.Vector3(enemy.pos.x, enemy.pos.y + 1.4, enemy.pos.z);
+
+    const ray      = new THREE.Ray(gunPos.clone(), dir.clone().normalize());
+    const headDist = ray.distanceToPoint(enemyHead);
+    const bodyDist = ray.distanceToPoint(enemyCenter);
+    const willBeHeadshot = headDist < bodyDist;
+    const targetPoint    = willBeHeadshot ? enemyHead.clone() : enemyCenter.clone();
+
+    if (bodyDist < 0.8) {
+      // FIX: gunakan ray-cast THREE.js Box3 sebagai pengganti collisionSystem
+      // untuk memeriksa apakah ada tembok di antara penembak dan target
+      const wallBlocking = raycastWalls(gunPos, targetPoint);
+
+      if (!wallBlocking) {
+        hitEnemy   = true;
+        isHeadshot = willBeHeadshot;
+        socket.emit('hitEnemy', { enemyId: id, damage: 25, isHeadshot });
+        break;
+      }
+    }
+  }
+
+  if (hitEnemy) {
+    if (isHeadshot) {
+      const now = performance.now();
+      if (now - player.lastHeadshotTime < 1000) {
+        player.consecutiveHeadshots++;
+      } else {
+        player.consecutiveHeadshots = 1;
+      }
+      player.lastHeadshotTime = now;
+      playSound('headshotSound', 0.85);
+      if (player.consecutiveHeadshots >= 2) {
+        setTimeout(() => playSound('chainHeadshotSound', 0.85), 200);
+      }
+    } else {
+      player.consecutiveHeadshots = 0;
+      playSound('niceShotSound', 0.8);
+    }
+  }
+
+  // Spawn visual bullet
+  const bul = new THREE.Mesh(bulletGeo, bulletMat);
+  bul.position.copy(gunPos);
+  bul.userData = { dir: dir.clone(), life: 1.5 };
+  scene.add(bul);
+  bullets.push(bul);
+
+  socket.emit('shoot', {
+    startPos:  { x: gunPos.x, y: gunPos.y, z: gunPos.z },
+    direction: { x: dir.x, y: dir.y, z: dir.z },
+    weaponIdx: idx
+  });
+
+  fpsGunRecoilT = 1.0;
+  updateHUD();
+}
+
+function throwGrenade() {
+  if (!player.alive || player.grenades <= 0) return;
+  player.grenades--;
+
+  const dir = new THREE.Vector3(0, 0, -1);
+  dir.applyAxisAngle(new THREE.Vector3(1, 0, 0), pitch);
+  dir.applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+
+  const grenade = new THREE.Mesh(grenadeGeo, grenadeMat);
+  grenade.position.copy(player.pos).add(new THREE.Vector3(0, 1, 0));
+  grenade.userData = {
+    velocity: dir.clone().multiplyScalar(15).add(new THREE.Vector3(0, 5, 0)),
+    life: 3.0,
+    exploded: false,
+    ownerId: myPlayerId,
+  };
+  scene.add(grenade);
+  grenades.push(grenade);
+
+  socket.emit('throwGrenade', {
+    startPos: { x: grenade.position.x, y: grenade.position.y, z: grenade.position.z },
+    velocity: { x: grenade.userData.velocity.x, y: grenade.userData.velocity.y, z: grenade.userData.velocity.z },
+    ownerId: myPlayerId
+  });
+
+  updateHUD();
+}
+
+function switchWeapon() {
+  player.weaponIndex = (player.weaponIndex + 1) % player.weaponNames.length;
+  updateHUD();
+}
+
+function autoReload() {
+  const idx = player.weaponIndex;
+  if (player.reloading || idx !== 0 || player.weaponAmmo[0] >= player.weaponMaxAmmo[0]) return;
+  player.reloading = true;
+  document.getElementById('reload-indicator').classList.add('visible');
+  updateHUD();
+  setTimeout(() => {
+    player.weaponAmmo[0] = player.weaponMaxAmmo[0];
+    player.reloading = false;
+    document.getElementById('reload-indicator').classList.remove('visible');
+    updateHUD();
+  }, 1500);
+}
+
+function triggerMuzzleFlash() {
+  if (!fpsGunGroup) return;
+  const ml = fpsGunGroup.userData.muzzleLight;
+  ml.intensity = 8;
+  setTimeout(() => { ml.intensity = 0; }, 60);
+}
+
+// =====================================================================
+//  BULLET SIMULATION — FIXED: cek tembok dengan ray casting Box3
+// =====================================================================
+function updateBullets(dt) {
+  const speed = 50;
+
+  for (let i = bullets.length - 1; i >= 0; i--) {
+    const b = bullets[i];
+    const prevPos = b.position.clone();
+    b.position.addScaledVector(b.userData.dir, speed * dt);
+    b.userData.life -= dt;
+
+    // FIX: ray cast ke Box3 tiap tembok
+    if (raycastWalls(prevPos, b.position)) {
+      scene.remove(b); bullets.splice(i, 1);
+      continue;
+    }
+
+    if (b.userData.life <= 0 || b.position.length() > 200) {
+      scene.remove(b); bullets.splice(i, 1);
+    }
+  }
+
+  for (let i = enemyBullets.length - 1; i >= 0; i--) {
+    const b = enemyBullets[i];
+    const prevPos = b.position.clone();
+    b.position.addScaledVector(b.userData.dir, speed * dt);
+    b.userData.life -= dt;
+
+    // FIX: ray cast ke Box3 tiap tembok
+    if (raycastWalls(prevPos, b.position)) {
+      scene.remove(b); enemyBullets.splice(i, 1);
+      continue;
+    }
+
+    if (player.alive && b.position.distanceTo(player.pos) < 0.8) {
+      scene.remove(b); enemyBullets.splice(i, 1);
+      flashDamage();
+      continue;
+    }
+    if (b.userData.life <= 0 || b.position.length() > 200) {
+      scene.remove(b); enemyBullets.splice(i, 1);
+    }
+  }
+}
+
+// =====================================================================
+//  GRENADE SIMULATION
+// =====================================================================
+function updateGrenades(dt) {
+  const gravity = 25;
+
+  for (let i = grenades.length - 1; i >= 0; i--) {
+    const g = grenades[i];
+    if (g.userData.exploded) continue;
+
+    g.userData.velocity.y -= gravity * dt;
+    g.position.addScaledVector(g.userData.velocity, dt);
+
+    if (g.position.y <= 0.1) {
+      g.position.y = 0.1;
+      g.userData.velocity.y = -g.userData.velocity.y * 0.5;
+      g.userData.velocity.x *= 0.8;
+      g.userData.velocity.z *= 0.8;
+    }
+
+    g.userData.life -= dt;
+    if (g.userData.life <= 0) explodeGrenade(g, true);
+  }
+}
+
+function createExplosionEffect(position) {
+  const explosionLight = new THREE.PointLight(0xff6600, 10, 20);
+  explosionLight.position.set(position.x, position.y, position.z);
+  scene.add(explosionLight);
+  setTimeout(() => scene.remove(explosionLight), 200);
+
+  const shardMaterial = new THREE.MeshBasicMaterial({ color: 0xffcc66 });
+  for (let i = 0; i < 12; i++) {
+    const shard = new THREE.Mesh(new THREE.SphereGeometry(0.04, 6, 4), shardMaterial);
+    shard.position.set(position.x, position.y, position.z);
+    shard.userData = {
+      velocity: new THREE.Vector3(
+        (Math.random() - 0.5) * 12,
+        Math.random() * 6 + 4,
+        (Math.random() - 0.5) * 12
+      ),
+      life: 0.5
+    };
+    scene.add(shard);
+    explosionShrapnels.push(shard);
+  }
+}
+
+function updateExplosionShrapnels(dt) {
+  const gravity = 20;
+  for (let i = explosionShrapnels.length - 1; i >= 0; i--) {
+    const shard = explosionShrapnels[i];
+    shard.userData.velocity.y -= gravity * dt;
+    shard.position.addScaledVector(shard.userData.velocity, dt);
+    shard.userData.life -= dt;
+    if (shard.userData.life <= 0) {
+      scene.remove(shard);
+      explosionShrapnels.splice(i, 1);
+    }
+  }
+}
+
+function explodeGrenade(grenade, emitEvent = true) {
+  if (grenade.userData.exploded) return;
+  grenade.userData.exploded = true;
+
+  playSound('grenadeExplosionSound', 0.8);
+  createExplosionEffect(grenade.position);
+
+  if (emitEvent) {
+    socket.emit('grenadeExploded', {
+      pos:     { x: grenade.position.x, y: grenade.position.y, z: grenade.position.z },
+      ownerId: grenade.userData.ownerId || myPlayerId,
+    });
+  }
+
+  setTimeout(() => {
+    scene.remove(grenade);
+    const idx = grenades.indexOf(grenade);
+    if (idx > -1) grenades.splice(idx, 1);
+  }, 500);
+}
+
+// =====================================================================
+//  ENEMY ANIMATION
+// =====================================================================
+function animateEnemy(dt) {
+  for (const id in remoteEnemies) {
+    const enemy = remoteEnemies[id];
+    if (!enemy || !enemy.alive) continue;
+
+    if (enemy.isMoving) {
+      enemy.walkTime += dt * 8;
+      const swing = Math.sin(enemy.walkTime) * 0.35;
+      enemy.legLPivot.rotation.x =  swing;
+      enemy.legRPivot.rotation.x = -swing;
+      enemy.armLPivot.rotation.x = -0.2 + swing * 0.3;
+      enemy.armRPivot.rotation.x = -0.35 + swing * 0.15;
+    } else {
+      enemy.walkTime = 0;
+      enemy.legLPivot.rotation.x *= 0.85;
+      enemy.legRPivot.rotation.x *= 0.85;
+      enemy.armLPivot.rotation.x += (-0.35 - enemy.armLPivot.rotation.x) * 0.15;
+      enemy.armRPivot.rotation.x += (-0.35 - enemy.armRPivot.rotation.x) * 0.15;
+    }
+
+    if (enemy.gunRecoilT > 0) {
+      enemy.gunRecoilT -= dt * 6;
+      enemy.gunRecoilT  = Math.max(0, enemy.gunRecoilT);
+      const recoil = Math.sin(enemy.gunRecoilT * Math.PI) * 0.4;
+      enemy.armLPivot.rotation.x += recoil * 0.5;
+      enemy.armRPivot.rotation.x += recoil * 0.7;
+    }
+  }
+}
+
+// =====================================================================
+//  FPS GUN ANIMATION
+// =====================================================================
+function animateFPSGun(dt) {
+  if (!fpsGunGroup) return;
+
+  if (fpsGunRecoilT > 0) {
+    fpsGunRecoilT -= dt * 8;
+    fpsGunRecoilT  = Math.max(0, fpsGunRecoilT);
+  }
+  const recoil = Math.sin(fpsGunRecoilT * Math.PI) * 0.04;
+
+  let bobY = 0, bobX = 0;
+  if (player.isMoving) {
+    const t = performance.now() / 1000;
+    bobY = Math.sin(t * 12) * 0.008;
+    bobX = Math.sin(t * 6)  * 0.004;
+  }
+
+  fpsGunGroup.position.set(0.22 + bobX, -0.18 + bobY, -0.38 + recoil);
+  fpsGunGroup.rotation.x = -recoil * 0.5;
+}
+
+// =====================================================================
+//  HUD & HELPERS
+// =====================================================================
+function flashDamage() {
+  const el = document.getElementById('damage-flash');
+  el.style.opacity = '1';
+  setTimeout(() => { el.style.opacity = '0'; }, 150);
+}
+
+function updateHUD() {
+  document.getElementById('health-fill').style.width  = Math.max(0, (player.hp / player.maxHp) * 100) + '%';
+  document.getElementById('health-num').textContent   = Math.max(0, player.hp) + '/' + player.maxHp;
+
+  const idx        = player.weaponIndex || 0;
+  const weaponName = player.weaponNames[idx] || 'Rifle';
+  const weaponAmmo = player.weaponAmmo[idx]  || 0;
+  const weaponMax  = player.weaponMaxAmmo[idx] || 0;
+
+  document.getElementById('ammo-num').textContent    = player.reloading ? 'RLD' : `${weaponAmmo}/${weaponMax}`;
+  document.getElementById('weapon-name').textContent = weaponName;
+  document.getElementById('grenades-num').textContent = player.grenades;
+  document.getElementById('kills').textContent        = 'KILLS: ' + player.kills;
+  updateTargetHealthBar();
+}
+
+function updateTargetHealthBar() {
+  let closest = null;
+  let closestDist = Infinity;
+
+  for (const id in remoteEnemies) {
+    const enemy = remoteEnemies[id];
+    if (!enemy || !enemy.alive) continue;
+
+    const toEnemy = new THREE.Vector3(
+      enemy.pos.x - player.pos.x,
+      enemy.pos.y - player.pos.y,
+      enemy.pos.z - player.pos.z
+    );
+
+    const dir = new THREE.Vector3(0, 0, -1);
+    dir.applyAxisAngle(new THREE.Vector3(1, 0, 0), pitch);
+    dir.applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+
+    const dot = toEnemy.normalize().dot(dir.normalize());
+    if (dot < 0.3) continue;
+
+    const dist = toEnemy.length();
+    if (dist < closestDist) {
+      closestDist = dist;
+      closest = { id, enemy };
+    }
+  }
+
+  if (closest && closestDist < 50) {
+    document.getElementById('enemy-health-fill').style.width = Math.max(0, (closest.enemy.hp / 100) * 100) + '%';
+    document.getElementById('target-name').textContent = remotePlayerNames[closest.id] || 'Unknown';
+    closestEnemy = closest.id;
+  } else {
+    document.getElementById('enemy-health-fill').style.width = '0%';
+    document.getElementById('target-name').textContent = '---';
+    closestEnemy = null;
+  }
+}
+
+// =====================================================================
+//  AUTO-JOIN
+// =====================================================================
+async function joinFromURL() {
+  const params = new URLSearchParams(window.location.search);
+  const gId    = params.get('gameId');
+  const count  = params.get('count') || '5';
+
+  if (!gId) {
+    showStatusMsg('ERROR: Parameter tidak lengkap. Kembali ke lobby.');
+    setTimeout(() => { window.location.href = '/'; }, 3000);
+    return;
+  }
+
+  let sessionData;
+  try {
+    const res = await fetch('/get-session-data');
+    if (!res.ok) { window.location.href = '/'; return; }
+    sessionData = await res.json();
+  } catch (err) {
+    window.location.href = '/';
+    return;
+  }
+
+  myUsername = sessionData.username || params.get('username') || 'Player';
+  const myUserId = sessionData.userId || null;
+
+  gameId    = gId;
+  isPlayer1 = false;
+
+  document.getElementById('player-username').textContent = `Player: ${myUsername}`;
+  document.getElementById('enemies-count').textContent   = 'Enemies: waiting...';
+  showStatusMsg(`Joining game ${gId} as ${myUsername}...`);
+
+  initThreeJS();
+
+  socket.emit('joinGame', { username: myUsername, gameId: gId, count, userId: myUserId });
+
+  window.history.replaceState({}, '', '/game');
+}
+
+socket.on('connect', () => {
+  joinFromURL();
+});
+
+if (socket.connected) {
+  joinFromURL();
+}
+</script>
+</body>
+</html>
